@@ -1,0 +1,752 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot,es-noshorthands,es-nolists,es-tabla]{babel}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+\setlist{nosep, leftmargin=*}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+% Marca para los valores que dependen de corridas todavía en curso. Antes de entregar no debe quedar ninguna:
+%   grep -n "pend{" informe_final.tex
+\newcommand{\pend}[1]{\textcolor{red}{\textbf{[pendiente\if\relax\detokenize{#1}\relax\else: #1\fi]}}}
+
+\floatname{algorithm}{Algoritmo}
+\algrenewcommand\algorithmicrequire{\textbf{Entrada:}}
+\algrenewcommand\algorithmicensure{\textbf{Salida:}}
+
+\title{\vspace{-1.2cm}\textbf{Detección de exoplanetas en curvas de luz de Kepler:\\
+features físicas versus redes convolucionales 1D}\\[4pt]
+\large INF396 Introducción a la Ciencia de Datos -- Informe final}
+\author{Noelia Morales \quad Matías Lara\\
+\small Ingeniería Civil Informática, Universidad Técnica Federico Santa María\\
+\small Repositorio: \url{https://github.com/n0eli4/inf396-exoplanetas}}
+\date{\vspace{-0.5cm}}
+
+\begin{document}
+\maketitle
+
+% ==================================================================
+\begin{abstract}
+\noindent
+Detectamos estrellas con exoplanetas a partir de sus curvas de luz de Kepler, un problema con un desbalance
+extremo: 37 de 5.087 estrellas del entrenamiento (0,73\%) y 5 de 570 del conjunto de prueba tienen planeta.
+Comparamos dos enfoques bajo un mismo protocolo de evaluación: (A)~features con significado físico
+(estadísticos, espectro de Fourier y periodograma \emph{Box Least Squares}, BLS) con Random Forest y XGBoost, y
+(B)~una red convolucional 1D sobre la curva completa. Usamos PR-AUC como métrica principal, validación cruzada
+estratificada repetida, diferencias pareadas por fold con contrastes de hipótesis corregidos y el conjunto de
+prueba solo como confirmación final. El mejor modelo basado en features alcanza un PR-AUC de 0,39 en validación
+cruzada, unas 55 veces el azar (0,007); la CNN \pend{PR-AUC de la CNN final en CV 5$\times$5}.
+El estudio de ablación muestra que el preprocesamiento es la decisión que más pesa, que el tipo de clasificador
+importa poco (Random Forest, XGBoost y KNN empatan) y que los planetas que se escapan son aquellos en que el BLS no
+encuentra la repetición del tránsito: el cuello de botella está en la extracción de features. Además encontramos
+una fuga de información en el dataset ---todas las estrellas sin planeta tienen la mediana del flujo crudo
+exactamente en 0--- que permite a una regla trivial superar a todos nuestros modelos y que explica, al menos en
+parte, las cifras de \emph{accuracy} cercanas al 100\% publicadas para este dataset. Nuestro pipeline es inmune a
+ella.
+\end{abstract}
+
+% ==================================================================
+\section{Introducción}
+
+Una curva de luz es la medición del brillo de una estrella a lo largo del tiempo. Cuando un planeta pasa por
+delante de su estrella, bloquea una pequeña fracción de su luz y el brillo baja durante unas horas (un
+\emph{tránsito}); como el planeta orbita, la caída se repite con regularidad. Es como observar un faro lejano: si
+cada cierto tiempo algo lo apaga brevemente, deducimos que algo gira a su alrededor. El telescopio espacial
+Kepler~\cite{borucki2010} midió el brillo de cientos de miles de estrellas con este propósito.
+
+Detectar la señal es difícil por tres razones. Primero, la caída es diminuta (0,01\% a 1\% del brillo) y
+comparable al ruido. Segundo, las estrellas varían su brillo por sí solas (manchas, rotación, pulsaciones) y existen
+impostores astrofísicos, como las binarias eclipsantes, que producen caídas periódicas sin ser planetas. Tercero,
+las estrellas con planeta confirmado son extremadamente escasas: en nuestros datos, un modelo que responde siempre
+``sin planeta'' obtiene 99,27\% de \emph{accuracy} sin detectar ninguno.
+
+\textbf{Trabajo relacionado.} Las redes convolucionales han mostrado ser efectivas para clasificar señales de
+tránsito de Kepler~\cite{shallue2018,ansdell2018}, y los clasificadores de \emph{gradient boosting} sobre features
+extraídas de la curva alcanzan resultados comparables con un costo mucho menor~\cite{malik2022}. Sobre el mismo
+dataset que usamos, Priyadarshini y Puri~\cite{priyadarshini2021} reportan 99,62\% de \emph{accuracy} con un
+ensamble de CNN, cifra poco informativa porque un clasificador trivial obtiene 99,12\% en el mismo conjunto de
+prueba. Una diferencia importante con Shallue y Vanderburg~\cite{shallue2018} es que ellos clasifican
+\emph{candidatos ya detectados} por el pipeline de Kepler, con el período conocido y miles de ejemplos; aquí el
+modelo debe encontrar la señal en la curva completa con 37 ejemplos positivos.
+
+\textbf{Objetivo.} Comparar un clasificador basado en features con significado físico contra una red
+convolucional 1D para detectar exoplanetas en curvas de luz de Kepler, con un protocolo de evaluación adecuado al
+desbalance, y explicar mediante ablación e interpretabilidad de dónde vienen los aciertos y los errores.
+
+\textbf{Contribuciones.}
+\begin{enumerate}
+  \item Un protocolo de evaluación honesto para eventos raros: PR-AUC, validación cruzada repetida con la misma
+  partición para todos los modelos, diferencias pareadas con el t-test corregido de Nadeau y
+  Bengio~\cite{nadeau2003} y corrección de Holm~\cite{holm1979}, umbral elegido en validación cruzada y conjunto
+  de prueba usado una sola vez.
+  \item Un estudio de ablación de preprocesamiento, ponderación de clases, supuestos del BLS, entrenamiento y
+  arquitectura de la CNN, que incluye los resultados negativos.
+  \item Un análisis de errores que identifica la búsqueda del período como el cuello de botella, y features de
+  consistencia del tránsito diseñadas para atacarlo.
+  \item El hallazgo de una fuga de información en el dataset, que invalida comparaciones directas con resultados
+  publicados.
+\end{enumerate}
+
+% ==================================================================
+\section{Datos}\label{sec:datos}
+
+Usamos \emph{Kepler labelled time series data}~\cite{kaggle_kepler}: \texttt{exoTrain} con 5.087 estrellas (37
+con planeta) y \texttt{exoTest} con 570 (5 con planeta), cada una con 3.197 mediciones de flujo. No hay valores
+faltantes. Más del 99\% de las estrellas proviene de una misma campaña de observación; para aumentar los
+positivos, los autores del dataset agregaron estrellas con planeta confirmado de otras campañas. El dataset no trae
+marcas de tiempo: suponemos una cadencia uniforme de 30 minutos (la cadencia larga de Kepler), lo que da curvas de
+unos 66,6 días. Este supuesto afecta al BLS y su efecto se mide en la Sección~\ref{sec:res_clasicos}.
+
+En la exploración (notebook \texttt{01}) encontramos tres rasgos que guían el diseño:
+\begin{itemize}
+  \item \textbf{Escalas muy heterogéneas:} la desviación estándar del flujo va de 1,7 a más de $10^6$ entre
+  estrellas, por lo que cada curva debe normalizarse por separado.
+  \item \textbf{Tendencias lentas} de gran amplitud que ocultan los tránsitos (Figura~\ref{fig:vent}, izquierda).
+  \item \textbf{Picos hacia arriba} (rayos cósmicos, erupciones) que no pueden provenir de un tránsito.
+\end{itemize}
+Más adelante (Sección~\ref{sec:fuga}) encontramos un cuarto rasgo, mucho más problemático: una diferencia
+sistemática entre las estrellas de distintas campañas que delata la etiqueta.
+
+% ==================================================================
+\section{Solución propuesta}\label{sec:solucion}
+
+La Figura~\ref{fig:pipeline} resume el enfoque: una misma curva preprocesada alimenta dos ramas que se comparan
+bajo el mismo protocolo de evaluación, y sus predicciones se combinan en un ensamble.
+
+\begin{figure}[h]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, align=center, font=\footnotesize, inner sep=4pt, minimum height=1.0cm},
+  >=Stealth]
+  \node[box] (data) at (0,0) {Curva cruda\\3.197 pts};
+  \node[box] (pre) at (3.1,0) {Preprocesamiento\\detrending $\to$ recorte\\$\to$ normalización};
+  \node[box] (feat) at (7.0,1.4) {18 features:\\estadísticos, FFT, BLS\\(+7 de consistencia)};
+  \node[box] (rf) at (10.9,1.4) {Random Forest\\XGBoost\\(+ ajuste anidado)};
+  \node[box] (cnn) at (8.95,-1.4) {CNN 1D sobre la curva\\(+ variante híbrida)};
+  \node[box] (ens) at (13.9,0) {Ensamble\\de rankings};
+  \node[box] (ev) at (16.9,0) {Evaluación:\\CV 5$\times$5, pruebas\\pareadas, test};
+  \draw[->] (data) -- (pre);
+  \draw[->] (pre.east) -- ++(0.35,0) |- (feat.west);
+  \draw[->] (pre.east) -- ++(0.35,0) |- (cnn.west);
+  \draw[->] (feat) -- (rf);
+  \draw[->, dashed] (feat.south -| cnn.north) ++(-0.6,0) coordinate (h) -- node[left, font=\scriptsize]{features BLS} (h |- cnn.north);
+  \draw[->] (rf.east) -| (ens.north);
+  \draw[->] (cnn.east) -| (ens.south);
+  \draw[->] (ens) -- (ev);
+\end{tikzpicture}}
+\caption{Esquema general de la solución. La línea punteada indica que la CNN híbrida recibe también las features
+del BLS.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Preprocesamiento}
+
+Cada curva se procesa por separado, por lo que no hay fuga de información entre estrellas ni entre folds
+(\texttt{src/preprocessing.py}):
+\begin{enumerate}
+  \item \textbf{Detrending:} se resta una mediana móvil de 101 puntos ($\approx$50 h). La ventana debe ser mucho
+  más larga que un tránsito (pocas horas) para no absorberlo como ``tendencia'', y lo bastante corta para seguir la
+  variabilidad de la estrella. Probamos 25, 101, 301 y 701 (Figura~\ref{fig:vent}): con 701 queda tendencia sin
+  quitar y 25 arriesga absorber tránsitos largos.
+  \item \textbf{Recorte de picos hacia arriba} a $4\sigma$: un tránsito solo baja el brillo, así que los picos
+  positivos son ruido; las caídas no se tocan.
+  \item \textbf{Normalización robusta:} se resta la mediana y se divide por $1{,}4826\cdot\mathrm{MAD}$ (la
+  desviación estándar robusta). En 4 estrellas sin planeta más de la mitad de los puntos queda exactamente en 0
+  tras el detrending (MAD nulo); en ellas se usa la desviación estándar común.
+\end{enumerate}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{../../results/02_ventanas.png}
+\caption{Tres estrellas con planeta: curva cruda (izquierda) y procesada con ventanas de 25, 101, 301 y 701
+puntos. En la estrella 18 las caídas periódicas se ven con 25 y 101 y se pierden con 701.}
+\label{fig:vent}
+\end{figure}
+
+\subsection{Rama A: features físicas}
+
+Por cada estrella se extraen 18 features en tres familias (\texttt{src/features.py}):
+\begin{itemize}
+  \item \textbf{8 estadísticos} de la distribución del flujo: mínimo, percentiles 1 y 5, desviación, asimetría,
+  curtosis y número de puntos bajo $-3\sigma$ y $-5\sigma$.
+  \item \textbf{4 del espectro de Fourier}: frecuencia y relevancia (potencia sobre la mediana) del pico
+  dominante, y fracción de la potencia bajo 0,5 y sobre 5 ciclos por día.
+  \item \textbf{6 del periodograma BLS}~\cite{kovacs2002}: el BLS busca una caída rectangular repetida. Para cada
+  par (período, duración) pliega la curva y mide qué tan bien se alinean las caídas. Exploramos 3.000 períodos
+  entre 0,5 y 30 días y 4 duraciones entre 0,05 y 0,3 días; de la mejor ``caja'' se toman período, duración,
+  profundidad, SNR, contraste frente al periodograma típico y número de tránsitos que caben en la curva.
+\end{itemize}
+La Figura~\ref{fig:bls} muestra por qué el BLS es la familia más informativa: plegar en el período correcto apila
+los tránsitos y los vuelve evidentes.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{../../results/04_fft_bls_ejemplo.png}
+\caption{Curva preprocesada, espectro FFT y plegado BLS de tres estrellas. En la estrella 18 (con planeta) el
+plegado con $P=7{,}64$ d apila caídas de unos $-7\sigma$ (SNR 45); en la 28 (con planeta) el BLS se apoya en una
+sola caída profunda; en la 243 (sin planeta) las caídas no se alinean.}
+\label{fig:bls}
+\end{figure}
+
+\textbf{Features de consistencia del tránsito.} El análisis de errores (Sección~\ref{sec:errores}) mostró que el
+BLS a veces se apoya en una sola caída o elige un período espurio. Para atacar ese problema agregamos 7 features,
+calculadas sobre el mejor ajuste BLS con las estadísticas por tránsito de \texttt{astropy}: la diferencia de
+profundidad entre tránsitos pares e impares (en una binaria eclipsante difieren), la profundidad en fase 0,5
+(eclipse secundario), la profundidad a la mitad del período, la comparación contra un modelo sinusoidal
+(variabilidad estelar), la fracción de la señal que aporta el tránsito más fuerte (cercana a 1 si la detección
+descansa en una sola caída), la fracción de tránsitos que confirman la caída y el número de tránsitos con datos.
+Las diferencias de profundidad se expresan como significancias (número de desviaciones).
+
+\textbf{Clasificadores.} Sobre las features entrenamos Random Forest~\cite{breiman2001} (300 árboles,
+\texttt{balanced\_subsample}, hoja mínima de 3) y XGBoost~\cite{chen2016} (300 árboles, profundidad 3, tasa
+0,05, \texttt{scale\_pos\_weight} = negativos/positivos del fold de entrenamiento). Para comparar, evaluamos
+también los clasificadores vistos en el curso: regresión logística con regularización L1 (lasso) y L2 (ridge), LDA
+con encogimiento de la covarianza, KNN ($k=15$) y SVM con kernel RBF, todos con la estandarización ajustada dentro
+de cada fold de entrenamiento.
+
+\subsection{Rama B: CNN 1D}
+
+La red recibe la curva preprocesada completa, recortada a $[-30, 5]$ para que estrellas patológicas no
+desestabilicen el entrenamiento, y aprende sus propios patrones (\texttt{src/models\_cnn.py}):
+\begin{itemize}
+  \item \textbf{Arquitectura base:} tres bloques Conv1D (16, 32 y 64 filtros, núcleos de 7, 5 y 5) con
+  BatchNorm, ReLU y MaxPool de 4; un \emph{global max pooling}, que responde ``¿algún filtro encontró su patrón en
+  alguna parte de la curva?'' y hace a la red invariante a la posición del tránsito; \emph{dropout} de 0,3 y una
+  capa lineal.
+  \item \textbf{Entrenamiento:} entropía cruzada binaria con peso de la clase positiva, Adam (tasa $10^{-3}$,
+  \emph{weight decay} $10^{-4}$), 20 épocas fijas y lotes de 64. No usamos parada temprana: con unos 7 positivos
+  por fold, un conjunto de validación interno sería demasiado ruidoso, y usar el fold de evaluación para detener
+  el entrenamiento sería una fuga de información.
+  \item \textbf{Opciones estudiadas en la ablación:} \emph{data augmentation} (desplazamiento circular aleatorio,
+  inversión temporal y ruido gaussiano), peso de clase balanceado ($\approx$136), su raíz cuadrada ($\approx$12)
+  o ninguno, tasa de aprendizaje decreciente (coseno) y tres variantes de arquitectura: más profunda (4 bloques),
+  con filtros más anchos (15, 11, 7) y con \emph{pooling} global de máximo y promedio concatenados. El promedio
+  aporta una pista de \emph{cuántas veces} aparece un patrón, que el máximo solo no ve.
+  \item \textbf{Variante híbrida:} una rama densa recibe las features del BLS y su salida se concatena con la de
+  las convoluciones antes de la capa final. Las features se transforman con $\mathrm{sign}(x)\log(1+|x|)$, que
+  comprime las colas largas sin aplastar los valores extremos, y se estandarizan dentro de cada fold.
+\end{itemize}
+
+\subsection{Vista plegada en fase}
+
+Inspirados en Shallue y Vanderburg~\cite{shallue2018}, probamos también plegar cada curva en el período del mejor
+ajuste BLS y promediarla por intervalos de fase, con una vista global de la órbita (201 valores) y una local
+alrededor del tránsito (61 valores), como entrada de un Random Forest y de una red feedforward
+(\texttt{src/folding.py}, \texttt{src/models\_mlp.py}). El resultado fue negativo y se analiza en la
+Sección~\ref{sec:res_plegado}.
+
+\subsection{Ensamble}
+
+Las dos ramas cometen errores distintos: en el informe de avance la CNN tenía más recall y el Random Forest más
+precisión. El ensamble promedia el \emph{ranking} de cada estrella según cada modelo (no sus probabilidades, que no
+están calibradas entre sí). \pend{resultado del ensamble CNN + RF}
+
+% ==================================================================
+\section{Implementación}\label{sec:impl}
+
+El código está en Python (scikit-learn~\cite{pedregosa2011}, XGBoost, PyTorch~\cite{paszke2019} en CPU y astropy
+para el BLS) y se organiza en tres capas: \texttt{src/} contiene toda la lógica reutilizable; \texttt{scripts/}, los
+cálculos pesados ejecutables por línea de comandos y reanudables; y \texttt{notebooks/}, numerados en orden, solo
+invocan \texttt{src/} y presentan resultados. Las tablas y figuras se guardan en \texttt{results/} con el prefijo
+del notebook que las genera.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lp{11.2cm}@{}}
+\toprule
+\textbf{Módulo} & \textbf{Contenido}\\
+\midrule
+\texttt{data.py} & Carga de los CSV; etiquetas como 1 (con planeta) y 0 (sin planeta)\\
+\texttt{preprocessing.py} & Detrending, recorte de picos y normalización robusta; cada paso se puede omitir para la ablación\\
+\texttt{features.py} & Estadísticos, FFT, BLS en paralelo y features de consistencia; grilla geométrica de períodos\\
+\texttt{evaluation.py} & Métricas, CV repetida con predicciones fuera de fold, bootstrap, elección de umbral,
+diferencias pareadas, t-test corregido, Wilcoxon y Holm\\
+\texttt{models\_classic.py} & Random Forest, XGBoost con peso de clase por fold, modelos del ramo y ajuste anidado de hiperparámetros\\
+\texttt{models\_cnn.py} & CNN 1D, variantes de arquitectura, versión híbrida y \emph{data augmentation}, con interfaz \texttt{fit}/\texttt{predict\_proba}\\
+\texttt{folding.py}, \texttt{models\_mlp.py} & Vistas plegadas en fase y red feedforward\\
+\texttt{interpretability.py} & Saliencia, Grad-CAM 1D y concentración de la atención en los tránsitos del BLS\\
+\midrule
+\texttt{scripts/compute\_features.py} & Features de la configuración base y de cada variante de la ablación\\
+\texttt{scripts/run\_ablation.py} & Todas las configuraciones de la ablación; se salta las ya calculadas\\
+\bottomrule
+\end{tabular}
+\caption{Módulos principales. Todos los modelos comparten la interfaz de scikit-learn, de modo que un mismo
+protocolo de evaluación sirve para cualquiera de ellos.}
+\label{tab:modulos}
+\end{table}
+
+\textbf{Decisiones de diseño.}
+\begin{itemize}
+  \item \textbf{Una sola interfaz para todos los modelos.} La CNN, la red feedforward y los modelos con ajuste
+  anidado implementan \texttt{fit} y \texttt{predict\_proba}, así que la función de validación cruzada no distingue
+  entre ellos y las comparaciones son exactamente equivalentes.
+  \item \textbf{Opciones nuevas apagadas por defecto.} Cada mejora (augmentation, peso de clase, arquitectura,
+  features de consistencia) es un parámetro cuyo valor por defecto reproduce el informe de avance. Lo verificamos:
+  la CNN base reproduce el PR-AUC de 0,270 del informe de avance y entrega predicciones idénticas antes y después de
+  agregar las variantes.
+  \item \textbf{Todo ajuste ocurre dentro del fold de entrenamiento:} el peso de clase de XGBoost, la
+  estandarización de los modelos del ramo y de la red híbrida, la regularización de la regresión logística y la
+  búsqueda de hiperparámetros.
+  \item \textbf{Cálculos reanudables.} El BLS tarda unos 6 minutos por variante y la CV de la CNN unos 7 minutos
+  por configuración (12 hilos). Los scripts guardan cada resultado al terminarlo y se saltan lo ya calculado.
+  Además guardan las predicciones fuera de fold, de modo que el análisis de errores, la elección de umbral y el
+  ensamble no requieren reentrenar.
+\end{itemize}
+
+% ==================================================================
+\section{Metodología experimental}\label{sec:metodo}
+
+\textbf{Métricas.} La métrica principal es el área bajo la curva precisión-recall (PR-AUC, calculada como
+\emph{average precision}). A diferencia del \emph{accuracy} y del ROC-AUC, no se infla con los negativos fáciles:
+su valor al azar es la proporción de positivos (0,007), lo que la hace adecuada para eventos
+raros~\cite{saito2015}. Como métricas secundarias reportamos recall, precisión y F1 con un umbral de decisión
+elegido en validación cruzada.
+
+\textbf{Validación cruzada.} Usamos validación cruzada estratificada de 5 folds repetida 5 veces (5$\times$5), con
+la misma partición (semilla 0) para todos los modelos. Cada fold de validación contiene unos 7 planetas. Por costo,
+las variantes de la CNN se comparan con 5$\times$1 (la primera repetición de la misma partición) y solo la
+configuración final se evalúa con 5$\times$5.
+
+\textbf{Comparaciones pareadas.} Con tan pocos positivos, la dificultad de cada fold varía mucho (desviación de
+$\sim$0,2 en el PR-AUC). Como todos los modelos usan los mismos folds, comparamos la diferencia \emph{fold a fold},
+lo que cancela esa variación común. Sobre esas diferencias contrastamos $H_0$: diferencia media $= 0$ con dos
+pruebas:
+\begin{itemize}
+  \item el \textbf{t-test corregido de Nadeau y Bengio}~\cite{nadeau2003}. Los folds comparten datos de
+  entrenamiento, así que sus diferencias no son independientes y el t-test común subestima la varianza. La
+  corrección usa $\hat\sigma^2\,(1/n + n_\text{val}/n_\text{entr})$ en vez de $\hat\sigma^2/n$. Es conservadora;
+  \item la prueba de \textbf{Wilcoxon} de rangos con signo, que no supone normalidad pero ignora la dependencia
+  entre folds (es optimista).
+\end{itemize}
+Como hacemos muchas comparaciones, ajustamos los p-valores con el método de Holm~\cite{holm1979}.
+
+\textbf{Umbral de decisión y conjunto de prueba.} El umbral se elige maximizando F1 sobre las predicciones fuera de
+fold del entrenamiento y se aplica sin cambios al conjunto de prueba. El conjunto de prueba (5 planetas) se usa una
+sola vez al final, con los modelos ya decididos, y se reporta con intervalos de confianza al 95\% por
+\emph{bootstrap} estratificado~\cite{efron1993} (1.000 remuestras que conservan el número de planetas).
+
+El Algoritmo~\ref{alg:protocolo} resume el protocolo.
+
+\begin{algorithm}[h]
+\caption{Protocolo de evaluación de una configuración}
+\label{alg:protocolo}
+\begin{algorithmic}[1]
+\Require curvas $X$, etiquetas $y$ del entrenamiento; configuración $c$; configuración de referencia $r$
+\For{repetición $k = 1,\dots,5$ \textbf{y} fold $j = 1,\dots,5$ (partición fija, semilla 0)}
+  \State $(E, V) \gets$ índices de entrenamiento y validación del fold
+  \State ajustar el modelo $c$ con $(X_E, y_E)$ \Comment{peso de clase, escalado e hiperparámetros, solo con $E$}
+  \State $s_V \gets$ puntajes del modelo sobre $X_V$ \Comment{predicciones fuera de fold}
+  \State $m_{kj} \gets \text{PR-AUC}(y_V, s_V)$
+\EndFor
+\State $d_{kj} \gets m_{kj}(c) - m_{kj}(r)$ \Comment{diferencia pareada, mismo fold}
+\State p-valores del t-test corregido y de Wilcoxon sobre $\{d_{kj}\}$; corregir con Holm
+\State umbral $u \gets \arg\max_u F_1$ sobre todas las predicciones fuera de fold
+\Ensure PR-AUC medio $\pm$ desviación, diferencias pareadas con p-valores, umbral $u$
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{Precaución contra el sobreajuste a la validación cruzada.} Con 37 positivos, probar muchas variantes y
+quedarse con la mejor infla los resultados. Por eso reportamos todo lo probado, incluidos los resultados
+negativos; las variantes que mejoran levemente no se adoptan si se eligieron mirando la misma validación cruzada;
+y el ajuste de hiperparámetros se hace con validación anidada.
+
+% ==================================================================
+\section{Resultados}\label{sec:resultados}
+
+\subsection{Modelos de referencia y familias de features}
+
+Un modelo que siempre responde ``sin planeta'' obtiene PR-AUC 0,007 y una regresión logística sobre 3 features
+simples, $0{,}073 \pm 0{,}068$. La Tabla~\ref{tab:familias} muestra el aporte de cada familia de features.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Features} & \textbf{Random Forest} & \textbf{XGBoost}\\
+\midrule
+Estadísticos (8) & $0{,}045\pm0{,}046$ & $0{,}030\pm0{,}018$\\
+FFT (4) & $0{,}151\pm0{,}081$ & $0{,}129\pm0{,}076$\\
+BLS (6) & $0{,}347\pm0{,}159$ & $0{,}305\pm0{,}161$\\
+Todas (18) & $\mathbf{0{,}394\pm0{,}200}$ & $\mathbf{0{,}377\pm0{,}186}$\\
+\bottomrule
+\end{tabular}
+\caption{PR-AUC (media $\pm$ desviación en 25 folds, CV 5$\times$5) según la familia de features. El azar da
+0,007.}
+\label{tab:familias}
+\end{table}
+
+Pasar de estadísticos genéricos a las features del BLS multiplica el PR-AUC por cerca de 8; con todas se llega a
+unas 55 veces el azar. La FFT aporta poco: un tránsito es una señal breve y poco sinusoidal, que el espectro de
+Fourier reparte en muchas frecuencias.
+
+\subsection{Ablación de los modelos basados en features}\label{sec:res_clasicos}
+
+La Tabla~\ref{tab:ablacion} y la Figura~\ref{fig:ablacion} cambian una decisión a la vez respecto de la
+configuración base.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& \multicolumn{2}{c}{\textbf{Random Forest}} & \multicolumn{2}{c}{\textbf{XGBoost}}\\
+\textbf{Variante} & PR-AUC & $\Delta$ (mejora en) & PR-AUC & $\Delta$ (mejora en)\\
+\midrule
+Base & $0{,}394$ & --- & $0{,}377$ & ---\\
+Sin ponderación de clases & $0{,}352$ & $-0{,}042$ (10/25) & $0{,}406$ & $+0{,}029$ (15/25)\\
+Sin detrending & $0{,}167$ & $-0{,}227$ (3/25) & $0{,}170$ & $-0{,}207$ (3/25)\\
+Sin recorte de picos & $0{,}306$ & $-0{,}088$ (2/25) & $0{,}328$ & $-0{,}049$ (8/25)\\
+Ventana de mediana 301 & $0{,}209$ & $-0{,}186$ (3/25) & $0{,}242$ & $-0{,}135$ (4/25)\\
+\midrule
+Cadencia supuesta 15 min & $0{,}320$ & $-0{,}075$ (8/25) & $0{,}323$ & $-0{,}054$ (8/25)\\
+Cadencia supuesta 60 min & $0{,}434$ & $+0{,}040$ (16/25) & $0{,}431$ & $+0{,}054$ (17/25)\\
+Períodos BLS 0,5--15 d & $0{,}411$ & $+0{,}017$ (16/25) & $0{,}425$ & $+0{,}048$ (18/25)\\
+Grilla geométrica de períodos & \pend{} & \pend{} & \pend{} & \pend{}\\
+\midrule
++ 7 features de consistencia & \pend{} & \pend{} & \pend{} & \pend{}\\
+Hiperparámetros ajustados (anidado) & \pend{} & \pend{} & \pend{} & \pend{}\\
+\bottomrule
+\end{tabular}
+\caption{Ablación con CV 5$\times$5. $\Delta$: diferencia pareada media de PR-AUC contra la base del mismo modelo;
+entre paréntesis, en cuántos de los 25 folds la variante supera a la base.}
+\label{tab:ablacion}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{../../results/07_ablacion.png}
+\caption{Diferencia pareada de PR-AUC frente a la base. Cada punto gris es un fold; el punto azul es la media y la
+barra, $\pm 1$ desviación. A la derecha de la línea vertical la variante supera a la base.}
+\label{fig:ablacion}
+\end{figure}
+
+\textbf{El preprocesamiento es la decisión que más pesa.} Sin detrending el PR-AUC cae a menos de la mitad y solo
+mejora en 3 de 25 folds: sin quitar la tendencia lenta, el BLS encuentra la variabilidad de la estrella en vez de
+los tránsitos. Con ventana 301 queda tendencia sin quitar. El recorte de picos aporta menos pero de forma
+consistente en el Random Forest.
+
+\textbf{La ponderación de clases casi no importa en los árboles}: sus efectos ($-0{,}04$ y $+0{,}03$) son de signo
+opuesto en los dos modelos y mucho menores que la variación entre folds.
+
+\textbf{Sensibilidad al supuesto de cadencia.} El PR-AUC varía entre 0,32 y 0,43 según la cadencia supuesta, así
+que el supuesto importa. El patrón es coherente: como la grilla de períodos está en días, la cadencia cambia cuántos
+puntos abarca el período máximo. Con 15 minutos llega a casi toda la curva y el BLS puede ajustar una sola caída
+aislada como si fuera un tránsito periódico; con 60 minutos, o limitando los períodos a 0,5--15 días, se exige al
+menos unas 4 repeticiones y el resultado mejora levemente. \textbf{Exigir que el tránsito se repita ayuda.}
+
+\textbf{Resolución de la grilla de períodos.} La grilla lineal de 3.000 períodos tiene pasos de $\approx$0,0098
+días. Para que la caja no se desalinee a lo largo de los $T/P$ tránsitos de una curva de duración $T$, el paso
+relativo debe cumplir $\Delta P/P \le d/(2T)$, con $d$ la duración más corta: bajo $\sim$3 días la grilla lineal
+es varias veces más gruesa de lo necesario. Una grilla geométrica que cumple el criterio (10.912 períodos) cambia
+el período elegido en solo 3 de los 37 planetas y aumenta el SNR solo en los de período corto, que ya se detectaban
+bien; los planetas que se escapan tienen períodos largos, donde la grilla lineal ya era suficiente. Por lo tanto, la
+mejora de la variante 0,5--15 días se explica por exigir repetición y no por una grilla más fina.
+\pend{confirmar con la CV 5$\times$5 de la grilla geométrica}
+
+\textbf{Features de consistencia.} \pend{resultado de las 7 features de consistencia y su contraste}
+
+\textbf{Ajuste de hiperparámetros.} \pend{resultado del ajuste anidado y estabilidad de los hiperparámetros
+elegidos entre folds}
+
+\textbf{Contraste de hipótesis.} Con el t-test corregido y Holm sobre las 14 comparaciones de la ablación clásica,
+\emph{ninguna} diferencia resulta significativa, ni siquiera quitar el detrending ($\Delta = -0{,}23$; $p = 0{,}04$
+sin ajustar, $0{,}52$ con Holm). Con Wilcoxon y Holm sí lo son los efectos del preprocesamiento: quitar el
+detrending y usar ventana 301 en ambos modelos, y quitar el recorte en el Random Forest. La lectura honesta es que la
+dirección de los efectos grandes es muy consistente, pero con 37 positivos el experimento no tiene potencia para
+confirmarlos con una prueba conservadora; y los efectos chicos (ponderación, cadencia de 60 minutos, períodos de
+0,5--15 días) no se distinguen del ruido con ninguna prueba, por lo que no los presentamos como mejoras.
+
+\subsection{Comparación con otros clasificadores}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.75\textwidth]{../../results/09_modelos.png}
+\caption{PR-AUC (media $\pm$ desviación en 25 folds) de distintos clasificadores sobre las mismas 18 features. En
+gris, una variante descartada (ver texto).}
+\label{fig:modelos}
+\end{figure}
+
+Con las mismas 18 features (Figura~\ref{fig:modelos}), Random Forest (0,39), KNN (0,38) y XGBoost (0,38) quedan
+empatados: sus diferencias son de $\sim$0,02 y no significativas ($p > 0{,}7$). Les siguen la regresión logística
+con lasso (0,31) o ridge (0,29), LDA (0,20) y SVM RBF (0,14). La relación entre las features y la etiqueta no es
+lineal ---por ejemplo, ``período corto \emph{y} muchos tránsitos''---, por lo que los modelos que capturan
+interacciones o similitud local superan a los lineales. Que un KNN simple empate con el Random Forest indica que
+\textbf{lo valioso son las features físicas, no la complejidad del clasificador}. El lasso conserva 15 de las 18
+features, con los mayores pesos en features de la FFT y del BLS.
+
+Una lección de preprocesamiento: la primera versión de estos modelos transformaba las features por cuantiles a una
+distribución normal, una práctica habitual con variables de colas largas, y la regresión logística caía de 0,29 a
+0,10. Esa transformación aplasta las colas, y con eventos raros la señal está justamente en los valores extremos
+(SNR y contraste del BLS muy altos).
+
+\subsection{CNN 1D}\label{sec:res_cnn}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Variante (una a la vez)} & \textbf{PR-AUC} & \textbf{$\Delta$ (mejora en)} & \textbf{Recall / prec.\ (umbral CV)}\\
+\midrule
+Base (informe de avance) & $0{,}270 \pm 0{,}157$ & --- & \pend{}\\
+\emph{Data augmentation} & \pend{} & \pend{} & \pend{}\\
+Peso de clase $\sqrt{\cdot}$ & \pend{} & \pend{} & \pend{}\\
+Sin peso de clase & \pend{} & \pend{} & \pend{}\\
+Tasa de aprendizaje coseno & \pend{} & \pend{} & \pend{}\\
+Sin detrending & \pend{} & \pend{} & \pend{}\\
+Sin recorte de picos & \pend{} & \pend{} & \pend{}\\
+Ventana de mediana 301 & \pend{} & \pend{} & \pend{}\\
+\midrule
+Arquitectura más profunda (4 bloques) & \pend{} & \pend{} & \pend{}\\
+Filtros más anchos & \pend{} & \pend{} & \pend{}\\
+\emph{Pooling} máximo + promedio & \pend{} & \pend{} & \pend{}\\
+\midrule
+Híbrida: curva + 18 features & \pend{} & \pend{} & \pend{}\\
+Híbrida: curva + 25 features & \pend{} & \pend{} & \pend{}\\
+\bottomrule
+\end{tabular}
+\caption{Ablación de la CNN con CV 5$\times$1 (los mismos 5 folds que la primera repetición de la 5$\times$5).}
+\label{tab:cnn}
+\end{table}
+
+\pend{análisis de la ablación de la CNN, configuración final elegida y su CV 5$\times$5}
+
+\subsection{Vista plegada en fase: un resultado negativo}\label{sec:res_plegado}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{../../results/10_vistas_plegadas.png}
+\caption{Vistas plegadas. Arriba, dos estrellas con planeta: en la 18 ($P = 7{,}64$ d) las repeticiones se apilan en
+un tránsito nítido; en la 28 ($P\approx30$ d) solo hay dos pasos por la órbita. Abajo, la vista promedio con y sin
+planeta en la misma escala: las estrellas sin planeta también muestran una caída central, porque el BLS siempre
+centra la vista en la mejor caída que encuentra.}
+\label{fig:plegado}
+\end{figure}
+
+Ninguna variante con vista plegada supera al Random Forest con 18 features (0,39): el Random Forest sobre las
+vistas obtiene 0,21; la red feedforward, 0,11 (0,13 con inversión temporal); y agregar las vistas a las 18
+features también empeora (Random Forest 0,32, red 0,22). Las variantes mejoran en a lo sumo 6 de 25 folds. Hay
+tres razones:
+\begin{enumerate}
+  \item \textbf{El plegado depende del período del BLS}, que es justamente lo que falla en los planetas que se
+  escapan (Sección~\ref{sec:errores}). Plegar en un período equivocado no apila sus tránsitos.
+  \item \textbf{El BLS centra todas las vistas en una caída, también en las estrellas sin planeta}
+  (Figura~\ref{fig:plegado}, abajo). Lo que distingue (profundidad, forma, SNR) ya está resumido en 6 features
+  BLS, en vez de 262 valores.
+  \item \textbf{262 entradas con 37 positivos} favorecen el sobreajuste de la red.
+\end{enumerate}
+La diferencia con Shallue y Vanderburg~\cite{shallue2018} es que ellos pliegan en el período de candidatos ya
+detectados por el pipeline de Kepler, con miles de ejemplos etiquetados.
+
+\subsection{Modelos finales en el conjunto de prueba}\label{sec:test}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Modelo} & \textbf{PR-AUC (CV)} & \textbf{PR-AUC test [IC 95\%]} & \textbf{Recall} & \textbf{Precisión}\\
+\midrule
+Random Forest (18 features) & $0{,}394 \pm 0{,}200$ & \pend{} & \pend{} & \pend{}\\
+XGBoost (18 features) & $0{,}377 \pm 0{,}186$ & \pend{} & \pend{} & \pend{}\\
+CNN 1D final & \pend{} & \pend{} & \pend{} & \pend{}\\
+Ensamble CNN + RF & \pend{} & \pend{} & \pend{} & \pend{}\\
+\bottomrule
+\end{tabular}
+\caption{Evaluación única en el conjunto de prueba (5 planetas entre 570 estrellas), con el umbral elegido en
+validación cruzada e intervalos bootstrap.}
+\label{tab:test}
+\end{table}
+
+\pend{lectura de la evaluación en el test}
+
+% ==================================================================
+\section{Análisis crítico}\label{sec:analisis}
+
+\subsection{Análisis de errores: el cuello de botella es la búsqueda del período}\label{sec:errores}
+
+Con el umbral elegido en validación cruzada, el Random Forest detecta 13 de los 37 planetas del entrenamiento
+(predicciones fuera de fold), con una precisión de $\sim$0,7. Los detectados tienen un período BLS mediano de 5,7
+días, $\sim$11 tránsitos y contraste 3,7. Los no detectados tienen 22 días, 2--3 tránsitos y contraste 1,6:
+prácticamente lo mismo que una estrella sin planeta típica (22,6 días, 2 tránsitos, 1,65). Para esos planetas el
+BLS eligió un período largo espurio en vez de la repetición real, y el clasificador no tiene con qué
+distinguirlos. \textbf{El cuello de botella es la extracción de features, no el clasificador}, lo que es coherente
+con el empate entre clasificadores y con la sensibilidad al rango de períodos. Los falsos positivos del Random
+Forest, en cambio, tienen muchas caídas periódicas (mediana de 21) con SNR alto, típicas de binarias eclipsantes o
+estrellas variables.
+
+La importancia por permutación (Figura~\ref{fig:importancia}) confirma que el Random Forest se apoya en la
+frecuencia del pico de la FFT y en el período, el contraste y el número de tránsitos del BLS, aunque con mucha
+variación entre folds.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\textwidth]{../../results/08_importancia_rf.png}
+\caption{Importancia por permutación del Random Forest: caída del PR-AUC del fold de validación al desordenar cada
+feature (media $\pm$ desviación en 5 folds). En azul, las features del BLS.}
+\label{fig:importancia}
+\end{figure}
+
+\subsection{¿En qué se fija la CNN?}
+
+Calculamos mapas de saliencia~\cite{simonyan2014} y Grad-CAM 1D~\cite{selvaraju2017} sobre la última capa
+convolucional, y medimos cuánto se concentra la atención dentro de los tránsitos que marca el BLS (×1 significa que
+no los mira más que al resto de la curva). La Figura~\ref{fig:gradcam} muestra el resultado con la CNN
+base.\pend{actualizar con la CNN final}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{../../results/08_gradcam.png}
+\caption{Grad-CAM de la CNN base sobre los 5 planetas del test y los 3 falsos positivos más fuertes. En cada panel:
+curva preprocesada (gris), tránsitos del mejor ajuste BLS (bandas naranjas) y, debajo, la atención de la red (más
+oscuro empuja más hacia ``con planeta'').}
+\label{fig:gradcam}
+\end{figure}
+
+\textbf{La CNN no se apoya de forma consistente en los tránsitos del BLS}: la concentración mediana en los 5
+planetas es ×1,0, la misma que en estrellas sin planeta. En los planetas con tránsitos profundos (test 3 y 4) la red
+marca varias caídas, pero también tramos sin tránsito; en los de señal débil mira sobre todo los tramos más
+ruidosos del final de la curva. Los falsos positivos son elocuentes: la estrella 241, que la CNN pone primera, tiene
+tres caídas profundas \emph{aisladas}, no periódicas; la 372 tiene caídas periódicas de $\sim -20\sigma$,
+probablemente una binaria eclipsante que engaña también al BLS; y la 486, un tramo de oscilación de gran amplitud.
+Esto confirma la hipótesis del informe de avance: \textbf{el \emph{global max pooling} detecta caídas, pero no su
+repetición}. La lectura es cualitativa: la resolución del Grad-CAM es de $\sim$16 puntos ($\sim$8 horas) y son solo
+5 planetas.
+
+\subsection{Una fuga de información en el dataset}\label{sec:fuga}
+
+Al buscar diferencias entre las estrellas de distintas campañas encontramos que \textbf{las 5.615 estrellas sin
+planeta (entrenamiento y prueba) tienen la mediana del flujo crudo exactamente en 0}, mientras que 31 de 37 y 3
+de 5 estrellas con planeta no. La regla trivial ``mediana $\neq 0 \Rightarrow$ planeta'' logra recall 0,84 con
+precisión 1,0 en el entrenamiento y 0,60 / 1,0 en el test, sin mirar ningún tránsito y mejor que cualquier
+modelo de este trabajo. Probablemente las estrellas de la campaña principal fueron centradas al armar el dataset y
+las agregadas desde otras campañas no.
+
+Consecuencias:
+\begin{itemize}
+  \item Las cifras publicadas sobre este dataset, como el 99,62\% de \emph{accuracy} de Priyadarshini y
+  Puri~\cite{priyadarshini2021}, y las de muchos trabajos que entrenan sobre el flujo crudo, \textbf{no son
+  comparables} con las nuestras: un modelo sobre la curva sin centrar puede aprender esta regla en vez de detectar
+  tránsitos.
+  \item \textbf{Nuestro pipeline es inmune.} El preprocesamiento resta la mediana móvil y luego la mediana global,
+  así que el nivel desaparece. Para descartar rastros indirectos entrenamos un Random Forest solo con el ``lado de
+  arriba'' de la curva preprocesada (percentiles altos y dispersión de los valores positivos), que no contiene
+  información sobre tránsitos pero sí la tendría sobre el origen: obtiene PR-AUC 0,018 en CV y 0,012 en el test,
+  frente a 0,007 del azar.
+\end{itemize}
+
+\subsection{Comparación con la literatura y limitaciones}
+
+Nuestros números son modestos en términos absolutos pero sólidos: el mejor modelo es unas 55 veces mejor que el azar
+y los intervalos están medidos con un protocolo que no se infla con los negativos fáciles. Compararlos con el
+99,62\% de \emph{accuracy} publicado no tiene sentido por dos razones independientes: el \emph{accuracy} es inútil
+con este desbalance y el dataset tiene la fuga descrita. Con los trabajos sobre el catálogo de candidatos de
+Kepler~\cite{shallue2018,ansdell2018} tampoco son comparables: ellos parten de señales ya detectadas, con el
+período conocido.
+
+Las limitaciones principales son:
+\begin{itemize}
+  \item \textbf{Muy pocos positivos} (37 y 5): las desviaciones entre folds son de $\sim$0,2 y el conjunto de
+  prueba tiene intervalos que abarcan casi todo el rango. Ninguna diferencia moderada entre modelos es
+  confirmable con una prueba conservadora.
+  \item \textbf{Supuesto de cadencia:} el dataset no trae tiempos y el resultado depende de la cadencia supuesta.
+  \item \textbf{Curvas cortas} ($\sim$67 días): los planetas con períodos de semanas muestran solo 2--3
+  tránsitos, y ningún método basado en la repetición puede distinguirlos con seguridad de caídas aleatorias.
+  \item \textbf{Impostores astrofísicos} como las binarias eclipsantes producen caídas periódicas reales; sin
+  información adicional (forma del tránsito, color, centroide) solo se pueden atacar parcialmente.
+\end{itemize}
+
+\subsection{Consistencia con el informe de avance}
+
+La Tabla~\ref{tab:consistencia} resume qué pasó con cada tarea comprometida en el informe de avance.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}p{5.4cm}p{10.6cm}@{}}
+\toprule
+\textbf{Comprometido en el informe de avance} & \textbf{Resultado}\\
+\midrule
+\emph{Data augmentation} y ajuste de la CNN & Desplazamiento circular, inversión y ruido; peso de clase, tasa coseno,
+tres arquitecturas y versión híbrida con features BLS (Sección~\ref{sec:res_cnn})\\
+Ajuste de hiperparámetros y umbral & Ajuste con validación anidada para Random Forest y XGBoost; umbral elegido en
+CV (Secciones~\ref{sec:metodo} y \ref{sec:res_clasicos})\\
+Ablación completa & Preprocesamiento, ponderación, cadencia, rango y grilla de períodos para los modelos
+clásicos; entrenamiento, preprocesamiento y arquitectura para la CNN\\
+Interpretabilidad & Saliencia, Grad-CAM 1D, importancia por permutación y análisis de errores; además, la fuga
+de información (Sección~\ref{sec:analisis})\\
+Sensibilidad a la cadencia y al BLS & Cadencias de 15, 30 y 60 minutos, rango de períodos y grilla geométrica
+(Sección~\ref{sec:res_clasicos})\\
+Features de consistencia entre tránsitos & 7 features: pares contra impares, eclipse secundario, sinusoide, una
+sola caída (Sección~\ref{sec:solucion})\\
+Variante que combine la CNN con features BLS & CNN híbrida (Sección~\ref{sec:res_cnn})\\
+Revisar el posible sesgo por campaña & Confirmado: fuga de la mediana; nuestro pipeline es inmune
+(Sección~\ref{sec:fuga})\\
+\midrule
+\textbf{Agregado, no previsto} & Modelos del curso (logística, LDA, KNN, SVM), contrastes de hipótesis con Holm y
+vista plegada en fase (resultado negativo)\\
+\bottomrule
+\end{tabular}
+\caption{Tareas comprometidas en el informe de avance y dónde se reportan.}
+\label{tab:consistencia}
+\end{table}
+
+% ==================================================================
+\section{Conclusiones y trabajo futuro}
+
+\pend{completar con los resultados finales de la CNN, el ensamble y el test}
+
+\begin{enumerate}
+  \item \textbf{Con una evaluación honesta, el problema es mucho más difícil de lo que sugiere la literatura.} El
+  mejor modelo basado en features alcanza un PR-AUC de 0,39, unas 55 veces el azar, y detecta alrededor de 1 de
+  cada 3 planetas con una precisión cercana al 70\%.
+  \item \textbf{Las features físicas son lo valioso, no el clasificador.} El BLS aporta casi todo; Random Forest,
+  XGBoost y un KNN simple empatan.
+  \item \textbf{El preprocesamiento es la decisión de diseño que más pesa}: sin detrending el rendimiento cae a
+  menos de la mitad.
+  \item \textbf{Los errores se explican por la búsqueda del período}: los planetas que se escapan son aquellos en
+  que el BLS no encuentra la repetición del tránsito. Por la misma razón la vista plegada no ayudó, y la CNN, que
+  detecta caídas pero no su repetición, confunde caídas aisladas con planetas.
+  \item \textbf{El dataset tiene una fuga de información} que permite a una regla trivial superar a todos los
+  modelos; las cifras publicadas sobre él no son comparables.
+\end{enumerate}
+
+\textbf{Trabajo futuro.}
+\begin{itemize}
+  \item \textbf{Mejor búsqueda del período:} considerar los 2--3 mejores picos del BLS, o una búsqueda iterativa
+  que enmascare el primer tránsito y busque de nuevo.
+  \item \textbf{Modelar la variabilidad estelar con procesos gaussianos}~\cite{rasmussen2006} antes de buscar
+  tránsitos, en lugar de la mediana móvil, que trata igual a todas las estrellas.
+  \item \textbf{Usar las marcas de tiempo reales} de los archivos originales de Kepler para eliminar el supuesto de
+  cadencia.
+  \item \textbf{Más ejemplos positivos}, por ejemplo, entrenando con el catálogo de candidatos de Kepler y evaluando
+  en este dataset.
+\end{itemize}
+
+% ==================================================================
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}
