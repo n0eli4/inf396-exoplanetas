@@ -34,12 +34,15 @@ def repeated_cv(
     n_repeats: int = 5,
     threshold: float = 0.5,
     seed: int = 0,
+    on_fit: Callable | None = None,
 ) -> tuple[pd.DataFrame, np.ndarray]:
     """Validación cruzada estratificada repetida.
 
     make_model: función sin argumentos que devuelve un modelo NUEVO con fit(X, y) y
         predict_proba(X) (interfaz de scikit-learn). Se crea uno nuevo por fold para que
         ningún fold herede lo aprendido por otro.
+    on_fit: función opcional on_fit(model, repeat, fold) que se llama tras entrenar cada fold (por ejemplo,
+        para guardar los hiperparámetros que eligió un TunedClassifier).
     Devuelve:
         folds: DataFrame con una fila por fold (repeat, fold y las 4 métricas).
         oof: array (n_repeats, n_estrellas) con la predicción "fuera de fold" de cada
@@ -53,6 +56,8 @@ def repeated_cv(
         repeat, fold = divmod(k, n_splits)
         model = make_model()
         model.fit(X[tr], y[tr])
+        if on_fit is not None:
+            on_fit(model, repeat, fold)
         score = model.predict_proba(X[va])[:, 1]
         oof[repeat, va] = score
         rows.append({"repeat": repeat, "fold": fold, **compute_metrics(y[va], score, threshold)})

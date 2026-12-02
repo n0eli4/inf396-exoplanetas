@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.data import load_split
 from src.evaluation import repeated_cv, summarize_cv
-from src.models_classic import make_random_forest, make_xgboost, select_columns
+from src.models_classic import TunedClassifier, make_random_forest, make_xgboost, select_columns
 from src.preprocessing import preprocess
 
 OUT_DIR = ROOT / "results" / "07_ablacion"
@@ -43,10 +43,18 @@ CNN_CONFIGS = {
     "cnn_sin_detrend": {"prep": {"window": None}},
     "cnn_sin_recorte": {"prep": {"n_sigma": None}},
     "cnn_ventana_301": {"prep": {"window": 301}},
+    # Arquitectura (ver ARCHS en src/models_cnn.py).
+    "cnn_profunda":    {"model": {"arch": "profunda"}},
+    "cnn_ancha":       {"model": {"arch": "ancha"}},
+    "cnn_maxavg":      {"model": {"arch": "maxavg"}},
+    # Híbridas: la curva más las features tabulares de results/features_<tab>_train.csv.
+    "cnn_hibrida":      {"tab": "base"},           # + 18 features (estadísticos, FFT, BLS)
+    "cnn_hibrida_cons": {"tab": "consistencia"},   # + 18 + 7 de consistencia del tránsito
 }
 
 # Modelos clásicos (18 features): ponderación de clases y variantes de features de compute_features.py.
-FEATURE_VARIANTS = ["base", "sin_detrend", "sin_recorte", "ventana_301", "cadencia_15", "cadencia_60", "periodos_15"]
+FEATURE_VARIANTS = ["base", "sin_detrend", "sin_recorte", "ventana_301", "cadencia_15", "cadencia_60", "periodos_15",
+                    "grilla_log", "consistencia"]
 CLASSIC_MODELS = {"rf": make_random_forest, "xgb": make_xgboost}
 
 
@@ -57,6 +65,8 @@ def classic_configs() -> dict:
         configs[f"{m}_sin_peso"] = {"model": m, "features": "base", "balanced": False}
         for v in FEATURE_VARIANTS[1:]:
             configs[f"{m}_{v}"] = {"model": m, "features": v, "balanced": True}
+    for m in CLASSIC_MODELS:   # al final: son las más lentas (búsqueda de hiperparámetros dentro de cada fold)
+        configs[f"{m}_ajustado"] = {"model": m, "features": "base", "tuned": True}
     return configs
 
 
@@ -85,9 +95,17 @@ def run_classic(solo, repeats: int) -> None:
             continue
         F = pd.read_csv(path)
         X, y = F[select_columns(F, "todas")].to_numpy(), F["label"].to_numpy()
-        make = CLASSIC_MODELS[cfg["model"]]
         t0 = time.time()
-        folds, oof = repeated_cv(lambda: make(balanced=cfg["balanced"]), X, y, n_splits=5, n_repeats=repeats)
+        if cfg.get("tuned"):
+            elegidos = []
+            folds, oof = repeated_cv(
+                lambda: TunedClassifier(modelo=cfg["model"]), X, y, n_splits=5, n_repeats=repeats,
+                on_fit=lambda m, r, f: elegidos.append({"repeat": r, "fold": f, "pr_auc_interno": m.inner_score_,
+                                                         **m.best_params_}))
+            pd.DataFrame(elegidos).to_csv(OUT_DIR / f"{nombre}_params.csv", index=False)
+        else:
+            make = CLASSIC_MODELS[cfg["model"]]
+            folds, oof = repeated_cv(lambda: make(balanced=cfg["balanced"]), X, y, n_splits=5, n_repeats=repeats)
         save(nombre, folds, oof, time.time() - t0)
 
 
@@ -102,9 +120,21 @@ def run_cnn(solo, repeats: int, epochs: int) -> None:
         key = tuple(sorted(prep.items()))
         if key not in cache:
             cache[key] = preprocess(X, **prep)
+        Z = cache[key]
         params = {"epochs": epochs, **cfg.get("model", {})}
+        if "tab" in cfg:   # híbrida: las features van como columnas finales de X (ver CNNClassifier.n_tab)
+            path = features_path(cfg["tab"])
+            if not path.exists():
+                print(f"{nombre:<20} se salta: falta {path.name} "
+                      f"(python scripts/compute_features.py --variante {cfg['tab']})", flush=True)
+                continue
+            F = pd.read_csv(path)
+            assert np.array_equal(F["label"].to_numpy(), y), "las features no están en el orden de exoTrain"
+            cols = select_columns(F, "todas")
+            Z = np.hstack([Z, F[cols].to_numpy()])
+            params["n_tab"] = len(cols)
         t0 = time.time()
-        folds, oof = repeated_cv(lambda: CNNClassifier(**params), cache[key], y, n_splits=5, n_repeats=repeats)
+        folds, oof = repeated_cv(lambda: CNNClassifier(**params), Z, y, n_splits=5, n_repeats=repeats)
         save(nombre, folds, oof, time.time() - t0)
 
 

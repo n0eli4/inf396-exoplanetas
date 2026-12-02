@@ -23,6 +23,30 @@ def _time_axis(n_points: int, cadence_min: float) -> np.ndarray:
     return np.arange(n_points) * cadence_min / (60 * 24)
 
 
+def log_periods(
+    p_min: float = 0.5,
+    p_max: float = 30.0,
+    n_points: int = 3197,
+    cadence_min: float = CADENCE_MIN,
+    durations: np.ndarray = DURATIONS,
+    oversample: float = 2.0,
+) -> np.ndarray:
+    """Grilla geométrica de períodos con la resolución que exige el BLS.
+
+    Si el período probado difiere del real en ΔP, tras los T/P tránsitos de la curva (T = duración total)
+    la caja se corre ΔP·T/P. Para que ese corrimiento no supere 1/oversample de la duración más corta d,
+    hace falta ΔP/P <= d / (oversample·T): un paso RELATIVO constante, es decir, una grilla geométrica.
+
+    La grilla lineal de 3000 puntos (PERIODS) da pasos de ~0,0098 d: sirve para períodos largos, pero bajo
+    ~3 días es varias veces más gruesa de lo necesario (con P = 1 d y d = 0,05 d haría falta ~0,0004 d),
+    así que el BLS puede pasar por encima del período real de los planetas cercanos a su estrella.
+    """
+    baseline = n_points * cadence_min / (60 * 24)
+    step = np.min(durations) / (oversample * baseline)
+    n = int(np.ceil(np.log(p_max / p_min) / np.log1p(step))) + 1
+    return np.geomspace(p_min, p_max, n)
+
+
 def stat_features(Z: np.ndarray) -> pd.DataFrame:
     """Estadísticos que resumen la distribución del flujo de cada estrella."""
     return pd.DataFrame({
@@ -61,12 +85,50 @@ def fft_features(Z: np.ndarray, cadence_min: float = CADENCE_MIN) -> pd.DataFram
     })
 
 
-def _bls_one(t, z, periods, durations):
+BLS_COLUMNS = ["bls_period", "bls_duration", "bls_depth", "bls_snr", "bls_power_ratio", "bls_n_transits"]
+CONS_COLUMNS = [
+    "cons_odd_even_sig", "cons_secondary_sig", "cons_half_ratio", "cons_harmonic_ratio",
+    "cons_max_transit_frac", "cons_frac_transits_pos", "cons_n_obs_transits",
+]
+
+
+def _consistency(stats: dict) -> tuple:
+    """Features de consistencia del mejor tránsito BLS (mejora M2), a partir de BoxLeastSquares.compute_stats.
+
+    Un planeta produce caídas iguales y repetidas; los impostores típicos no:
+      - binaria eclipsante: eclipses pares e impares de distinta profundidad y un eclipse secundario en fase 0,5;
+      - variabilidad estelar: una sinusoide explica la curva tan bien como la caja;
+      - caída aislada (estrella 28): un solo tránsito aporta casi toda la señal y los demás no la confirman.
+    Las profundidades vienen con su incertidumbre (la curva está en unidades de desviación robusta, así que
+    se usa dy = 1), lo que permite expresar las diferencias como significancias (número de sigmas).
+    """
+    d, d_err = stats["depth"]
+    odd, odd_err = stats["depth_odd"]
+    even, even_err = stats["depth_even"]
+    sec, sec_err = stats["depth_phased"]
+    half, _ = stats["depth_half"]
+    count = np.asarray(stats["per_transit_count"])
+    ll = np.asarray(stats["per_transit_log_likelihood"])[count > 0]   # solo tránsitos que caen en la curva
+    ll_pos = np.clip(ll, 0, None)
+    total = ll_pos.sum()
+    return (
+        abs(odd - even) / max(np.hypot(odd_err, even_err), 1e-12),   # diferencia par/impar en sigmas
+        sec / max(sec_err, 1e-12),                                   # caída en fase 0,5 (eclipse secundario), en sigmas
+        half / d if d > 0 else 0.0,                                  # ~0,5 si el período es correcto; ~1 si es el doble del real
+        stats["harmonic_delta_log_likelihood"] / max(total, 1e-12),  # > 0: una sinusoide explica mejor que la caja
+        ll_pos.max() / total if total > 0 else 1.0,                  # ~1: la detección descansa en una sola caída
+        float(np.mean(ll > 0)) if len(ll) else 0.0,                  # fracción de tránsitos que confirman la caja
+        int(len(ll)),                                                # tránsitos con datos (no los que "caben")
+    )
+
+
+def _bls_one(t, z, periods, durations, consistency=False):
     """BLS de una sola estrella. Devuelve el mejor ajuste (la 'caja' que mejor calza)."""
-    res = BoxLeastSquares(t, z).power(periods, durations, objective="snr")
+    model = BoxLeastSquares(t, z)
+    res = model.power(periods, durations, objective="snr")
     i = int(np.argmax(res.power))
     period = res.period[i]
-    return (
+    out = (
         period,
         res.duration[i],
         res.depth[i],
@@ -74,6 +136,9 @@ def _bls_one(t, z, periods, durations):
         res.power[i] / max(np.median(res.power), 1e-12),  # contraste frente al periodograma típico
         int((t[-1] - t[0]) // period),                  # cuántos tránsitos caben en la curva
     )
+    if consistency:
+        out += _consistency(model.compute_stats(period, res.duration[i], res.transit_time[i]))
+    return out
 
 
 def bls_features(
@@ -82,20 +147,27 @@ def bls_features(
     periods: np.ndarray = PERIODS,
     durations: np.ndarray = DURATIONS,
     n_jobs: int = -1,
+    consistency: bool = False,
 ) -> pd.DataFrame:
-    """Features del periodograma BLS: período, duración, profundidad y potencia del mejor tránsito."""
+    """Features del periodograma BLS: período, duración, profundidad y potencia del mejor tránsito.
+
+    consistency=True agrega las 7 features de consistencia del tránsito (prefijo cons_, ver _consistency).
+    """
     t = _time_axis(Z.shape[1], cadence_min)
-    rows = Parallel(n_jobs=n_jobs)(delayed(_bls_one)(t, z, periods, durations) for z in Z)
-    return pd.DataFrame(rows, columns=[
-        "bls_period", "bls_duration", "bls_depth", "bls_snr", "bls_power_ratio", "bls_n_transits",
-    ])
+    rows = Parallel(n_jobs=n_jobs)(delayed(_bls_one)(t, z, periods, durations, consistency) for z in Z)
+    return pd.DataFrame(rows, columns=BLS_COLUMNS + (CONS_COLUMNS if consistency else []))
 
 
 def all_features(
-    Z: np.ndarray, cadence_min: float = CADENCE_MIN, periods: np.ndarray = PERIODS, n_jobs: int = -1
+    Z: np.ndarray,
+    cadence_min: float = CADENCE_MIN,
+    periods: np.ndarray = PERIODS,
+    n_jobs: int = -1,
+    consistency: bool = False,
 ) -> pd.DataFrame:
     """Concatena estadísticos, FFT y BLS en un solo DataFrame (una fila por estrella)."""
     return pd.concat(
-        [stat_features(Z), fft_features(Z, cadence_min), bls_features(Z, cadence_min, periods, n_jobs=n_jobs)],
+        [stat_features(Z), fft_features(Z, cadence_min),
+         bls_features(Z, cadence_min, periods, n_jobs=n_jobs, consistency=consistency)],
         axis=1,
     )

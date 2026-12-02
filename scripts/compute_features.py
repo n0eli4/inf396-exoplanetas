@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.data import load_train_test
-from src.features import CADENCE_MIN, PERIODS, all_features
+from src.features import CADENCE_MIN, PERIODS, all_features, log_periods
 from src.preprocessing import preprocess
 
 # Cada variante cambia UNA cosa respecto de la configuración base (ventana 101, recorte 4σ, cadencia 30 min,
@@ -33,6 +33,10 @@ VARIANTES = {
     "cadencia_15": {"cadence_min": 15.0},
     "cadencia_60": {"cadence_min": 60.0},
     "periodos_15": {"periods": np.linspace(0.5, 15.0, 3000)},
+    # Grilla geométrica con la resolución que exige el BLS (~11 mil períodos; el BLS tarda ~2 veces más).
+    "grilla_log": {"periods": log_periods(0.5, 30.0)},
+    # Mejora M2: las 18 features base + 7 de consistencia del tránsito (par/impar, secundario, una sola caída...).
+    "consistencia": {"consistency": True},
 }
 
 
@@ -46,6 +50,7 @@ def compute(variante: str) -> None:
             preprocess(X, **prep),
             cadence_min=cfg.get("cadence_min", CADENCE_MIN),
             periods=cfg.get("periods", PERIODS),
+            consistency=cfg.get("consistency", False),
         )
         feats["label"] = y
         sufijo = "" if variante == "base" else f"{variante}_"

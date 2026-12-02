@@ -45,12 +45,13 @@ class BalancedXGB(BaseEstimator, ClassifierMixin):
     """
 
     def __init__(self, n_estimators=300, max_depth=3, learning_rate=0.05, subsample=0.8,
-                 colsample_bytree=0.8, balanced=True, seed=0):
+                 colsample_bytree=0.8, min_child_weight=1.0, balanced=True, seed=0):
         self.n_estimators = n_estimators
         self.max_depth = max_depth
         self.learning_rate = learning_rate
         self.subsample = subsample
         self.colsample_bytree = colsample_bytree
+        self.min_child_weight = min_child_weight
         self.balanced = balanced
         self.seed = seed
 
@@ -62,6 +63,7 @@ class BalancedXGB(BaseEstimator, ClassifierMixin):
             learning_rate=self.learning_rate,
             subsample=self.subsample,
             colsample_bytree=self.colsample_bytree,
+            min_child_weight=self.min_child_weight,   # 1 es el valor por defecto de xgboost
             scale_pos_weight=np.sum(y == 0) / pos if self.balanced else 1.0,
             eval_metric="aucpr",
             n_jobs=-1,
@@ -80,6 +82,73 @@ def make_xgboost(seed: int = 0, balanced: bool = True) -> BalancedXGB:
 
 
 MODELS = {"random_forest": make_random_forest, "xgboost": make_xgboost}
+
+
+# ---------------------------------------------------------------------------------------------------
+# Ajuste de hiperparámetros con validación anidada. Los espacios incluyen los valores de la configuración base.
+TUNING_SPACES = {
+    "rf": {
+        "min_samples_leaf": [1, 2, 3, 5, 10],
+        "max_features": ["sqrt", 0.33, 0.5, 1.0],
+        "max_depth": [None, 6, 12],
+        "class_weight": ["balanced_subsample", None],
+    },
+    "xgb": {
+        "max_depth": [2, 3, 4, 6],
+        "learning_rate": [0.02, 0.05, 0.1],
+        "n_estimators": [150, 300, 600],
+        "subsample": [0.6, 0.8, 1.0],
+        "colsample_bytree": [0.5, 0.8, 1.0],
+        "min_child_weight": [1, 3, 5],
+        "balanced": [True, False],
+    },
+}
+
+
+def _pr_auc_scorer(estimator, X, y) -> float:
+    """PR-AUC con la probabilidad de la clase positiva.
+
+    Se usa en vez de scoring="average_precision" porque scikit-learn >= 1.6 no reconoce a BalancedXGB como
+    clasificador (hereda BaseEstimator antes que ClassifierMixin) y le pasaría las dos columnas de predict_proba.
+    """
+    from sklearn.metrics import average_precision_score
+    return average_precision_score(y, estimator.predict_proba(X)[:, 1])
+
+
+class TunedClassifier(BaseEstimator, ClassifierMixin):
+    """RF o XGBoost con hiperparámetros elegidos por búsqueda aleatoria DENTRO de cada fold de entrenamiento.
+
+    fit() corre una CV interna estratificada (inner_splits folds) sobre los datos que recibe y se queda con la
+    combinación de mayor PR-AUC; luego la reentrena con todos esos datos. Dentro de repeated_cv esto es
+    validación anidada: el fold externo de evaluación nunca participa en la elección, así que el PR-AUC
+    reportado no queda inflado por haber probado muchas combinaciones.
+    Con ~30 positivos por fold externo, cada fold interno de validación tiene solo ~10: la elección es ruidosa,
+    por eso se guardan los parámetros elegidos (best_params_) para ver si son estables entre folds.
+    """
+
+    def __init__(self, modelo="rf", n_iter=20, inner_splits=3, seed=0):
+        self.modelo = modelo
+        self.n_iter = n_iter
+        self.inner_splits = inner_splits
+        self.seed = seed
+
+    def fit(self, X, y):
+        from sklearn.model_selection import RandomizedSearchCV, StratifiedKFold
+        base = make_random_forest(seed=self.seed) if self.modelo == "rf" else make_xgboost(seed=self.seed)
+        search = RandomizedSearchCV(
+            base, TUNING_SPACES[self.modelo], n_iter=self.n_iter, scoring=_pr_auc_scorer,
+            cv=StratifiedKFold(self.inner_splits, shuffle=True, random_state=self.seed),
+            random_state=self.seed, n_jobs=1, refit=True,   # el paralelismo ya está dentro de cada modelo
+        )
+        search.fit(X, y)
+        self.best_params_ = search.best_params_
+        self.inner_score_ = search.best_score_
+        self.model_ = search.best_estimator_
+        self.classes_ = self.model_.classes_
+        return self
+
+    def predict_proba(self, X):
+        return self.model_.predict_proba(X)
 
 
 # ---------------------------------------------------------------------------------------------------

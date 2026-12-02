@@ -8,26 +8,61 @@ CLIP_MIN, CLIP_MAX = -30.0, 5.0  # recorte de la entrada: evita que estrellas pa
 
 
 class CNN1D(nn.Module):
-    """Tres bloques Conv1D -> BatchNorm -> ReLU -> MaxPool, global max pooling y capa densa.
+    """Bloques Conv1D -> BatchNorm -> ReLU -> MaxPool, pooling global y capa densa.
 
-    El global max pooling pregunta "¿algún filtro encontró su patrón en CUALQUIER parte de la curva?",
-    de modo que no importa en qué instante ocurra la caída del tránsito.
+    Por defecto: tres bloques y global max pooling. El max pooling pregunta "¿algún filtro encontró su patrón
+    en CUALQUIER parte de la curva?", de modo que no importa en qué instante ocurra la caída del tránsito.
+    global_pool="maxavg" concatena además el promedio global: el máximo dice si apareció una caída, y el
+    promedio, cuántas veces o qué tan extendida está la activación (una pista de la repetición del tránsito,
+    que el máximo solo no ve).
+
+    n_tab > 0 la vuelve híbrida: una rama densa recibe n_tab features tabulares (las del BLS) y su salida se
+    concatena con la de la rama convolucional antes de la capa final.
     La salida es un logit (la sigmoide se aplica al predecir).
     """
 
-    def __init__(self, channels=(16, 32, 64), kernel_sizes=(7, 5, 5), pool=4, dropout=0.3):
+    def __init__(self, channels=(16, 32, 64), kernel_sizes=(7, 5, 5), pool=4, dropout=0.3, global_pool="max",
+                 n_tab=0, tab_hidden=32):
         super().__init__()
         layers, in_ch = [], 1
         for ch, k in zip(channels, kernel_sizes):
             layers += [nn.Conv1d(in_ch, ch, k, padding=k // 2), nn.BatchNorm1d(ch), nn.ReLU(), nn.MaxPool1d(pool)]
             in_ch = ch
         self.features = nn.Sequential(*layers)
-        self.head = nn.Sequential(nn.Dropout(dropout), nn.Linear(in_ch, 1))
+        self.global_pool = global_pool
+        n_out = in_ch * (2 if global_pool == "maxavg" else 1)
+        self.tab = None
+        if n_tab > 0:
+            self.tab = nn.Sequential(nn.Linear(n_tab, tab_hidden), nn.ReLU())
+            n_out += tab_hidden
+        self.head = nn.Sequential(nn.Dropout(dropout), nn.Linear(n_out, 1))
 
-    def forward(self, x):                       # x: (batch, 1, n_puntos)
+    def forward(self, x, tab=None):             # x: (batch, 1, n_puntos); tab: (batch, n_tab) si es híbrida
         h = self.features(x)                    # (batch, canales, n_puntos reducido)
-        h = h.max(dim=2).values                 # global max pooling
-        return self.head(h).squeeze(1)          # logit por estrella
+        g = h.max(dim=2).values                 # global max pooling
+        if self.global_pool == "maxavg":
+            g = torch.cat([g, h.mean(dim=2)], dim=1)
+        if self.tab is not None:
+            g = torch.cat([g, self.tab(tab)], dim=1)
+        return self.head(g).squeeze(1)          # logit por estrella
+
+
+# Variantes de arquitectura para el estudio de ablación (cada una cambia UNA cosa respecto de "base").
+ARCHS = {
+    "base":     {},
+    "profunda": {"channels": (16, 32, 64, 128), "kernel_sizes": (7, 5, 5, 5)},  # 4 bloques: campo receptivo ~4 veces mayor
+    "ancha":    {"kernel_sizes": (15, 11, 7)},                                  # filtros más largos que un tránsito típico
+    "maxavg":   {"global_pool": "maxavg"},                                      # máximo y promedio globales
+}
+
+
+def signed_log(X: np.ndarray) -> np.ndarray:
+    """sign(x)·log(1 + |x|): comprime las colas largas de features como bls_snr (de ~10 a ~400) sin perder el signo.
+
+    No se usa una transformación por cuantiles porque aplasta los valores extremos, que es donde está la señal
+    con eventos raros (le pasó a la regresión logística, ver notebook 09).
+    """
+    return np.sign(X) * np.log1p(np.abs(X))
 
 
 def _to_tensor(X: np.ndarray) -> torch.Tensor:
@@ -73,10 +108,17 @@ class CNNClassifier(BaseEstimator, ClassifierMixin):
         augment: aplica augment_batch a cada lote de entrenamiento.
         class_weight: 'balanced', 'sqrt' o 'none' (ver class_pos_weight).
         cosine_lr: tasa de aprendizaje decreciente (coseno) a lo largo de las épocas.
+        arch: nombre de una variante de ARCHS ('base', 'profunda', 'ancha', 'maxavg').
+        n_tab: CNN híbrida. Las ÚLTIMAS n_tab columnas de X son features tabulares (por ejemplo, las del BLS) y
+            el resto es la curva. Las features pasan por signed_log y se estandarizan con la media y la desviación
+            del conjunto de entrenamiento de cada fold (dentro de fit, para que no haya fuga entre folds).
+            La augmentation solo se aplica a la curva: las features describen la estrella completa y no cambian
+            al desplazarla o invertirla.
     """
 
     def __init__(self, epochs=20, batch_size=64, lr=1e-3, weight_decay=1e-4, dropout=0.3, augment=False,
-                 noise_std=0.1, class_weight="balanced", cosine_lr=False, seed=0, verbose=False):
+                 noise_std=0.1, class_weight="balanced", cosine_lr=False, arch="base", n_tab=0, seed=0,
+                 verbose=False):
         self.epochs = epochs
         self.batch_size = batch_size
         self.lr = lr
@@ -86,14 +128,29 @@ class CNNClassifier(BaseEstimator, ClassifierMixin):
         self.noise_std = noise_std
         self.class_weight = class_weight
         self.cosine_lr = cosine_lr
+        self.arch = arch
+        self.n_tab = n_tab
         self.seed = seed
         self.verbose = verbose
+
+    def _split(self, X):
+        """Separa X en (curva como tensor, features tabulares estandarizadas como tensor o None)."""
+        if not self.n_tab:
+            return _to_tensor(X), None
+        T = signed_log(X[:, -self.n_tab:])
+        T = (T - self.tab_mean_) / self.tab_std_
+        return _to_tensor(X[:, :-self.n_tab]), torch.tensor(T, dtype=torch.float32)
 
     def fit(self, X, y):
         torch.manual_seed(self.seed)
         gen = torch.Generator().manual_seed(self.seed)
-        Xt, yt = _to_tensor(X), torch.tensor(y, dtype=torch.float32)
-        self.net_ = CNN1D(dropout=self.dropout)
+        if self.n_tab:
+            T = signed_log(X[:, -self.n_tab:])
+            self.tab_mean_ = T.mean(axis=0)
+            self.tab_std_ = np.where(T.std(axis=0) > 0, T.std(axis=0), 1.0)
+        Xt, Tt = self._split(X)
+        yt = torch.tensor(y, dtype=torch.float32)
+        self.net_ = CNN1D(dropout=self.dropout, n_tab=self.n_tab, **ARCHS[self.arch])
         pos_weight = torch.tensor(float(class_pos_weight(y, self.class_weight)))
         loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
         opt = torch.optim.Adam(self.net_.parameters(), lr=self.lr, weight_decay=self.weight_decay)
@@ -106,8 +163,9 @@ class CNNClassifier(BaseEstimator, ClassifierMixin):
             for i in range(0, n, self.batch_size):
                 idx = perm[i:i + self.batch_size]
                 xb = augment_batch(Xt[idx], gen, self.noise_std) if self.augment else Xt[idx]
+                tb = Tt[idx] if Tt is not None else None
                 opt.zero_grad()
-                loss = loss_fn(self.net_(xb), yt[idx])
+                loss = loss_fn(self.net_(xb, tb), yt[idx])
                 loss.backward()
                 opt.step()
                 total += loss.item() * len(idx)
@@ -120,7 +178,10 @@ class CNNClassifier(BaseEstimator, ClassifierMixin):
 
     def predict_proba(self, X):
         self.net_.eval()
-        Xt = _to_tensor(X)
+        Xt, Tt = self._split(X)
         with torch.no_grad():
-            p = torch.cat([torch.sigmoid(self.net_(Xt[i:i + 256])) for i in range(0, len(Xt), 256)]).numpy()
+            p = torch.cat([
+                torch.sigmoid(self.net_(Xt[i:i + 256], Tt[i:i + 256] if Tt is not None else None))
+                for i in range(0, len(Xt), 256)
+            ]).numpy()
         return np.c_[1 - p, p]
