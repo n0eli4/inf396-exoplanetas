@@ -1,10 +1,33 @@
 """CNN 1D para clasificar curvas de luz, con interfaz tipo scikit-learn (fit / predict_proba)."""
+import math
+
 import numpy as np
 import torch
 from sklearn.base import BaseEstimator, ClassifierMixin
 from torch import nn
 
 CLIP_MIN, CLIP_MAX = -30.0, 5.0  # recorte de la entrada: evita que estrellas patológicas desestabilicen el entrenamiento
+
+
+class BlurPool1d(nn.Module):
+    """Submuestreo con suavizado previo (anti-aliasing; Zhang, 2019, "Making convolutional networks shift-invariant again").
+
+    Un MaxPool con paso s solo mira las posiciones múltiplos de s: si la curva se corre 1 punto, la red ve otros
+    valores y su salida puede cambiar mucho (la salida depende de la "fase" de la grilla). Aquí se suaviza cada
+    canal con un filtro binomial de 2s-1 coeficientes antes de tomar una posición cada s, de modo que correr la
+    entrada cambia la salida de forma gradual. El filtro es fijo (no se entrena).
+    """
+
+    def __init__(self, channels: int, stride: int):
+        super().__init__()
+        k = 2 * stride - 1
+        coef = torch.tensor([float(math.comb(k - 1, i)) for i in range(k)])
+        self.register_buffer("filt", (coef / coef.sum()).view(1, 1, k).repeat(channels, 1, 1))
+        self.stride, self.pad, self.channels = stride, k // 2, channels
+
+    def forward(self, x):
+        x = nn.functional.pad(x, (self.pad, self.pad), mode="reflect")
+        return nn.functional.conv1d(x, self.filt, stride=self.stride, groups=self.channels)
 
 
 class CNN1D(nn.Module):
@@ -18,15 +41,18 @@ class CNN1D(nn.Module):
 
     n_tab > 0 la vuelve híbrida: una rama densa recibe n_tab features tabulares (las del BLS) y su salida se
     concatena con la de la rama convolucional antes de la capa final.
+    antialias=True reemplaza cada MaxPool(pool) por MaxPool(pool, paso 1) + BlurPool1d(pool): la red deja de
+    depender de la alineación entre la curva y la grilla del pooling (ver BlurPool1d).
     La salida es un logit (la sigmoide se aplica al predecir).
     """
 
     def __init__(self, channels=(16, 32, 64), kernel_sizes=(7, 5, 5), pool=4, dropout=0.3, global_pool="max",
-                 n_tab=0, tab_hidden=32):
+                 n_tab=0, tab_hidden=32, antialias=False):
         super().__init__()
         layers, in_ch = [], 1
         for ch, k in zip(channels, kernel_sizes):
-            layers += [nn.Conv1d(in_ch, ch, k, padding=k // 2), nn.BatchNorm1d(ch), nn.ReLU(), nn.MaxPool1d(pool)]
+            layers += [nn.Conv1d(in_ch, ch, k, padding=k // 2), nn.BatchNorm1d(ch), nn.ReLU()]
+            layers += [nn.MaxPool1d(pool, stride=1), BlurPool1d(ch, pool)] if antialias else [nn.MaxPool1d(pool)]
             in_ch = ch
         self.features = nn.Sequential(*layers)
         self.global_pool = global_pool
@@ -54,6 +80,8 @@ ARCHS = {
     "ancha":    {"kernel_sizes": (15, 11, 7)},                                  # filtros más largos que un tránsito típico
     "maxavg":   {"global_pool": "maxavg"},                                      # máximo y promedio globales
     "pool2":    {"pool": 2},                                                    # menos reducción: curvas cortas (limpio)
+    "blur":     {"antialias": True},                                            # pooling con suavizado previo
+    "pool2_blur": {"pool": 2, "antialias": True},
 }
 
 
@@ -120,11 +148,15 @@ class CNNClassifier(BaseEstimator, ClassifierMixin):
             del conjunto de entrenamiento de cada fold (dentro de fit, para que no haya fuga entre folds).
             La augmentation solo se aplica a la curva: las features describen la estrella completa y no cambian
             al desplazarla o invertirla.
+        tta_shifts: si es > 1, la probabilidad predicha es el promedio sobre la curva desplazada circularmente
+            0, 1, ..., tta_shifts - 1 puntos (test-time augmentation). Con tta_shifts igual al paso total del
+            pooling (pool ** n_bloques), la predicción ya no depende de la alineación con la grilla.
     """
 
     def __init__(self, epochs=20, batch_size=64, lr=1e-3, weight_decay=1e-4, dropout=0.3, augment=False,
                  noise_std=0.1, aug_shift=True, aug_flip=True, class_weight="balanced", cosine_lr=False, arch="base",
-                 n_tab=0, seed=0, verbose=False):
+                 n_tab=0, tta_shifts=0, seed=0, verbose=False):
+        self.tta_shifts = tta_shifts
         self.epochs = epochs
         self.batch_size = batch_size
         self.lr = lr
@@ -184,12 +216,16 @@ class CNNClassifier(BaseEstimator, ClassifierMixin):
         self.classes_ = np.array([0, 1])
         return self
 
-    def predict_proba(self, X):
-        self.net_.eval()
-        Xt, Tt = self._split(X)
+    def _predict(self, Xt, Tt):
         with torch.no_grad():
-            p = torch.cat([
+            return torch.cat([
                 torch.sigmoid(self.net_(Xt[i:i + 256], Tt[i:i + 256] if Tt is not None else None))
                 for i in range(0, len(Xt), 256)
             ]).numpy()
+
+    def predict_proba(self, X):
+        self.net_.eval()
+        Xt, Tt = self._split(X)
+        shifts = range(max(self.tta_shifts, 1))
+        p = np.mean([self._predict(torch.roll(Xt, k, dims=2), Tt) for k in shifts], axis=0)
         return np.c_[1 - p, p]

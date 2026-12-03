@@ -50,6 +50,36 @@ def bin_blocks(X: np.ndarray, size: int = BLOCK_SIZE, offset: int = BLOCK_OFFSET
     return X[:, offset:offset + n * size].reshape(len(X), n, size).mean(axis=2)
 
 
+def remove_block_offsets(X: np.ndarray, size: int = BLOCK_SIZE, offset: int = BLOCK_OFFSET, smooth: int = 9,
+                         seed: int = 0) -> np.ndarray:
+    """Corrige el artefacto de los bloques de 12 puntos SIN perder resolución (alternativa a bin_blocks).
+
+    1. Nivel de cada bloque: mediana de sus puntos sin contar el primero (que en los bloques del artefacto es una
+       copia del último valor del bloque anterior). Los puntos 0..offset-1 forman un bloque parcial.
+    2. Se reemplaza el nivel de cada bloque por una versión suavizada (mediana móvil de `smooth` bloques): los
+       saltos entre bloques desaparecen y la tendencia lenta se conserva (la quita después el detrending).
+    3. El primer punto de cada bloque se reemplaza por la interpolación entre sus vecinos más ruido con la
+       dispersión punto a punto de la estrella.
+    Se aplica igual a todas las estrellas, sin mirar la etiqueta. Riesgo: si un tránsito ocupa más de la mitad de
+    un bloque (> ~3 h), mueve su mediana y queda atenuado.
+    """
+    X = np.atleast_2d(X).astype(np.float64).copy()
+    n_pts = X.shape[1]
+    starts = np.r_[0, np.arange(offset, n_pts, size)]
+    ends = np.r_[starts[1:], n_pts]
+    rng = np.random.default_rng(seed)
+    for x in X:
+        niveles = np.array([np.median(x[s + 1:e]) if e - s > 2 else np.median(x[s:e]) for s, e in zip(starts, ends)])
+        suave = median_filter(niveles, size=smooth, mode="nearest")
+        for s, e, nv, sv in zip(starts, ends, niveles, suave):
+            x[s:e] += sv - nv
+        d = np.diff(x)
+        sigma = 1.4826 * np.median(np.abs(d - np.median(d))) / np.sqrt(2)
+        primeros = starts[1:][starts[1:] < n_pts - 1]
+        x[primeros] = (x[primeros - 1] + x[primeros + 1]) / 2 + rng.normal(0.0, sigma, len(primeros))
+    return X
+
+
 def detrend_median(X: np.ndarray, window: int = 101) -> np.ndarray:
     """Quita la tendencia lenta de cada curva restando su mediana móvil.
 
@@ -94,20 +124,23 @@ def normalize(X: np.ndarray) -> np.ndarray:
 
 
 def preprocess(X: np.ndarray, window: int | None = 101, n_sigma: float | None = 4.0,
-               dedup: bool = False, block: bool = False) -> np.ndarray:
+               dedup: bool = False, block: bool = False, deblock: bool = False) -> np.ndarray:
     """Pipeline completo: [limpieza] -> detrending -> recorte de picos -> normalización.
 
     window=None omite el detrending y n_sigma=None omite el recorte (para el estudio de ablación).
     dedup=True aplica antes fill_repeats (primer intento de corregir la fuga; insuficiente, se conserva para
     documentarlo). block=True promedia antes en bloques de 12 puntos (bin_blocks): es la corrección adoptada
     (pipeline "limpio", ver src/pipelines.py); en ese caso `window` se mide en bloques, no en puntos.
-    Ambas opciones están apagadas por defecto para que el pipeline original del informe de avance se reproduzca.
+    deblock=True corrige los saltos entre bloques a resolución completa (remove_block_offsets; pipeline
+    "limpio_hr"). Las tres opciones están apagadas por defecto para que el pipeline original del informe de avance se reproduzca.
     La normalización siempre se aplica: sin ella las escalas entre estrellas difieren en 6 órdenes de magnitud.
     """
     if dedup:
         X = fill_repeats(X)
     if block:
         X = bin_blocks(X)
+    if deblock:
+        X = remove_block_offsets(X)
     if window is not None:
         X = detrend_median(X, window)
     if n_sigma is not None:

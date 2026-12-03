@@ -26,7 +26,7 @@ from src.features import all_features, log_periods
 from src.pipelines import PIPELINES, features_path
 from src.preprocessing import preprocess
 
-N_PUNTOS = {"original": 3197, "limpio": 265}
+N_PUNTOS = {"original": 3197, "limpio": 265, "limpio_hr": 3197}
 
 
 def variantes(datos: str) -> dict:
@@ -45,6 +45,10 @@ def variantes(datos: str) -> dict:
         "grilla_log": {"periods": log_periods(cfg["p_min"], 30.0, N_PUNTOS[datos], cfg["cadence_min"], cfg["durations"])},
         # Mejora M2: las 18 features base + 7 de consistencia del tránsito (par/impar, secundario, una sola caída...).
         "consistencia": {"consistency": True},
+        # Búsqueda del período con repetición exigida: las 18 base + 5 (prefijo blsm_).
+        "multipico": {"multi": True},
+        # Todas las mejoras de features juntas: 18 + 7 de consistencia + 5 de la búsqueda del período.
+        "completo": {"consistency": True, "multi": True},
     }
 
 
@@ -60,6 +64,7 @@ def compute(datos: str, variante: str) -> None:
             cadence_min=cfg.get("cadence_min", pipe["cadence_min"]),
             periods=cfg.get("periods", pipe["periods"]),
             consistency=cfg.get("consistency", False),
+            multi=cfg.get("multi", False),
             durations=pipe["durations"],
             fft_high=pipe["fft_high"],
         )

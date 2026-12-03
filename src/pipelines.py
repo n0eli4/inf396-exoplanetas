@@ -44,6 +44,17 @@ PIPELINES = {
         "fft_high": 1.0,
         "ventana_larga": 25,    # 25 bloques = 300 puntos
     },
+    # Alternativa a "limpio" que conserva los 3.197 puntos: corrige el nivel de cada bloque y reemplaza su primer
+    # punto (remove_block_offsets) en vez de promediar. Mismos parámetros que el original.
+    "limpio_hr": {
+        "prep": {"deblock": True},
+        "cadence_min": CADENCE_MIN,
+        "durations": DURATIONS,
+        "p_min": 0.5,
+        "periods": PERIODS,
+        "fft_high": 5.0,
+        "ventana_larga": 301,
+    },
 }
 
 

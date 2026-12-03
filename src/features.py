@@ -123,7 +123,39 @@ def _consistency(stats: dict) -> tuple:
     )
 
 
-def _bls_one(t, z, periods, durations, consistency=False):
+MULTI_COLUMNS = ["blsm_period3", "blsm_snr3", "blsm_ratio3", "blsm_snr4", "blsm_second_ratio"]
+
+
+def _multipeak(res, baseline: float) -> tuple:
+    """Features de una búsqueda del período más robusta, sacadas del MISMO periodograma (sin otro BLS).
+
+    El análisis de errores mostró que los planetas que se escapan son aquellos en que el BLS elige un período largo
+    espurio apoyado en 2 caídas, y la ablación, que exigir repetición ayuda. Por eso:
+      - blsm_period3, blsm_snr3, blsm_ratio3: el mejor ajuste entre los períodos que dejan al menos 3 tránsitos en
+        la curva (P <= T/3), con su SNR y su contraste frente al periodograma típico: la mejor señal que SÍ se
+        repite, aunque el máximo global sea una caída aislada;
+      - blsm_snr4: lo mismo exigiendo al menos 4 tránsitos (solo el SNR);
+      - blsm_second_ratio: potencia del mejor pico que no es armónico del primero (fuera de ±2% de P·k, con
+        k = 1/4, 1/3, 1/2, 1, 2, 3, 4), dividida por la del primero. Un período espurio suele tener rivales de
+        potencia parecida (razón cercana a 1); uno real destaca (razón baja).
+    """
+    period, power = np.asarray(res.period), np.asarray(res.power)
+    med = max(np.median(power), 1e-12)
+    out = []
+    for n_min in (3, 4):
+        m = period <= baseline / n_min
+        i = np.flatnonzero(m)[np.argmax(power[m])] if m.any() else int(np.argmax(power))
+        out.append((period[i], power[i], power[i] / med))
+    p1 = period[int(np.argmax(power))]
+    armonico = np.zeros(len(period), dtype=bool)
+    for k in (1 / 4, 1 / 3, 1 / 2, 1, 2, 3, 4):
+        armonico |= np.abs(period / (p1 * k) - 1) < 0.02
+    segundo = power[~armonico].max() / max(power.max(), 1e-12) if (~armonico).any() else 0.0
+    (p3, s3, r3), (_, s4, _) = out
+    return p3, s3, r3, s4, segundo
+
+
+def _bls_one(t, z, periods, durations, consistency=False, multi=False):
     """BLS de una sola estrella. Devuelve el mejor ajuste (la 'caja' que mejor calza)."""
     model = BoxLeastSquares(t, z)
     res = model.power(periods, durations, objective="snr")
@@ -139,6 +171,8 @@ def _bls_one(t, z, periods, durations, consistency=False):
     )
     if consistency:
         out += _consistency(model.compute_stats(period, res.duration[i], res.transit_time[i]))
+    if multi:
+        out += _multipeak(res, t[-1] - t[0])
     return out
 
 
@@ -149,14 +183,17 @@ def bls_features(
     durations: np.ndarray = DURATIONS,
     n_jobs: int = -1,
     consistency: bool = False,
+    multi: bool = False,
 ) -> pd.DataFrame:
     """Features del periodograma BLS: período, duración, profundidad y potencia del mejor tránsito.
 
     consistency=True agrega las 7 features de consistencia del tránsito (prefijo cons_, ver _consistency).
+    multi=True agrega las 5 de la búsqueda del período con repetición exigida (prefijo blsm_, ver _multipeak).
     """
     t = _time_axis(Z.shape[1], cadence_min)
-    rows = Parallel(n_jobs=n_jobs)(delayed(_bls_one)(t, z, periods, durations, consistency) for z in Z)
-    return pd.DataFrame(rows, columns=BLS_COLUMNS + (CONS_COLUMNS if consistency else []))
+    rows = Parallel(n_jobs=n_jobs)(delayed(_bls_one)(t, z, periods, durations, consistency, multi) for z in Z)
+    return pd.DataFrame(rows, columns=BLS_COLUMNS + (CONS_COLUMNS if consistency else [])
+                        + (MULTI_COLUMNS if multi else []))
 
 
 def all_features(
@@ -167,6 +204,7 @@ def all_features(
     consistency: bool = False,
     durations: np.ndarray = DURATIONS,
     fft_high: float = 5.0,
+    multi: bool = False,
 ) -> pd.DataFrame:
     """Concatena estadísticos, FFT y BLS en un solo DataFrame (una fila por estrella).
 
@@ -174,6 +212,6 @@ def all_features(
     """
     return pd.concat(
         [stat_features(Z), fft_features(Z, cadence_min, fft_high),
-         bls_features(Z, cadence_min, periods, durations, n_jobs=n_jobs, consistency=consistency)],
+         bls_features(Z, cadence_min, periods, durations, n_jobs=n_jobs, consistency=consistency, multi=multi)],
         axis=1,
     )

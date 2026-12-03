@@ -34,7 +34,7 @@ from src.data import load_train_test
 from src.evaluation import repeated_cv
 from src.features import fft_features
 from src.pipelines import PIPELINES
-from src.preprocessing import bin_blocks, fill_repeats, preprocess
+from src.preprocessing import bin_blocks, fill_repeats, preprocess, remove_block_offsets
 
 PERIODO = 24
 
@@ -57,6 +57,7 @@ def rf():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cnn", action="store_true", help="incluir la prueba de desplazamiento de la CNN (~5 min)")
+    parser.add_argument("--solo", nargs="*", help="evaluar solo estas versiones de los datos")
     args = parser.parse_args()
     X_tr, y_tr, X_te, y_te = load_train_test()
     filas = []
@@ -64,7 +65,10 @@ def main():
         "original": ({}, lambda X: X, PERIODO),
         "sin_repetidos": ({"dedup": True}, fill_repeats, PERIODO),
         "limpio": (PIPELINES["limpio"]["prep"], bin_blocks, 4),
+        "limpio_hr": (PIPELINES["limpio_hr"]["prep"], remove_block_offsets, PERIODO),
     }
+    if args.solo:
+        versiones = {k: v for k, v in versiones.items() if k in args.solo}
     for datos, (prep, crudo, k) in versiones.items():
         R_tr, R_te = crudo(X_tr), crudo(X_te)
         Z_tr, Z_te = preprocess(X_tr, **prep), preprocess(X_te, **prep)
@@ -79,7 +83,7 @@ def main():
         fila["fase_cv"] = folds["pr_auc"].mean()
         fila["fase_test"] = average_precision_score(y_te, rf().fit(P_tr, y_tr).predict_proba(P_te)[:, 1])
 
-        if datos != "limpio":
+        if datos not in ("limpio",):
             pico = np.abs(fft_features(Z_tr)["fft_peak_freq"].to_numpy() - 4.0) < 0.05
             fila["pico_4cd_planetas"] = int(pico[y_tr == 1].sum())
             fila["pico_4cd_sin_planeta"] = int(pico[y_tr == 0].sum())
@@ -95,7 +99,10 @@ def main():
                 fila[f"cnn_fold0_desplazada_{k}"] = average_precision_score(y_tr[va], p)
         filas.append(fila)
         print("  ".join(f"{k}={v:.3f}" if isinstance(v, float) else f"{k}={v}" for k, v in fila.items()), flush=True)
-    pd.DataFrame(filas).to_csv(ROOT / "results" / "07_fugas.csv", index=False)
+    out = ROOT / "results" / "07_fugas.csv"
+    previas = pd.read_csv(out) if out.exists() else pd.DataFrame(columns=["datos"])
+    nuevas = pd.DataFrame(filas)
+    pd.concat([previas[~previas["datos"].isin(nuevas["datos"])], nuevas], ignore_index=True).to_csv(out, index=False)
 
 
 if __name__ == "__main__":

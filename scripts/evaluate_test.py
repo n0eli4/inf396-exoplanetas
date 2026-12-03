@@ -5,7 +5,8 @@ El test se toca una sola vez, con los modelos ya decididos en validación cruzad
 informe).
 
 Modelos:
-  - Random Forest y XGBoost con las 18 features (configuración base);
+  - Random Forest y XGBoost con la variante de features de --features (por defecto las 18 base; en el limpio, la
+    final es "multipico", 23 features);
   - la CNN final (una configuración de CNN_CONFIGS en scripts/run_ablation.py, ya evaluada en CV 5x5);
   - el ensamble CNN + RF por promedio de rankings.
 El umbral de cada modelo se elige con choose_threshold sobre sus predicciones fuera de fold del entrenamiento
@@ -13,7 +14,7 @@ El umbral de cada modelo se elige con choose_threshold sobre sus predicciones fu
 entrenamiento.
 
 Uso (desde la raíz del repo):
-    python scripts/evaluate_test.py --datos limpio --cnn cnn_final --ejecutar
+    python scripts/evaluate_test.py --datos limpio --cnn cnn_final --features multipico --ejecutar
 Con --datos limpio (el pipeline sin la fuga, ver src/pipelines.py) los resultados van a results/12_test_limpio/.
 Escribe results/12_test/resumen.csv (métricas con IC 95% por bootstrap), results/12_test/puntajes.csv
 (puntaje de cada modelo para cada estrella del test) y results/12_test/posiciones.csv (puesto de cada planeta).
@@ -65,6 +66,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--datos", choices=list(PIPELINES), default="original")
     parser.add_argument("--cnn", required=True, help="nombre de la CNN final en CNN_CONFIGS (con su CV 5x5 hecha)")
+    parser.add_argument("--features", default="base",
+                        help="variante de features de RF y XGBoost (en el limpio, la final es 'multipico')")
     parser.add_argument("--ejecutar", action="store_true", help="confirma que los modelos ya están decididos")
     parser.add_argument("--sobrescribir", action="store_true")
     args = parser.parse_args()
@@ -84,11 +87,12 @@ def main():
     from src.models_cnn import CNNClassifier   # import tardío: torch solo se carga si se usa
 
     X_train, y_train, X_test, y_test = load_train_test()
-    F_tr, F_te = features("base", "train"), features("base", "test")
+    F_tr, F_te = features(args.features, "train"), features(args.features, "test")
     cols = select_columns(F_tr, "todas")
     assert np.array_equal(F_tr["label"].to_numpy(), y_train) and np.array_equal(F_te["label"].to_numpy(), y_test)
 
-    oof = {"random_forest": np.load(ABL / "rf_base_oof.npy"), "xgboost": np.load(ABL / "xgb_base_oof.npy"),
+    v = args.features
+    oof = {"random_forest": np.load(ABL / f"rf_{v}_oof.npy"), "xgboost": np.load(ABL / f"xgb_{v}_oof.npy"),
            "cnn": np.load(oof_cnn_path)}
     _, oof["ensamble_cnn_rf"] = ensemble_cv([oof["cnn"], oof["random_forest"]], y_train)
     umbrales = {m: choose_threshold(y_train, o) for m, o in oof.items()}

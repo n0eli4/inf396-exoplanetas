@@ -25,6 +25,19 @@
 Al terminar cada avance, actualizar las secciones **Estado**, **Hallazgos** y **Pendiente** de
 abajo, para que cualquier sesión en cualquier PC pueda continuar sin contexto previo.
 
+## Forma de trabajo acordada (desde el 2026-12-02)
+
+- **No hay plazo**: la prioridad es mejorar los resultados con una evaluación honesta (sin fugas y sin
+  sobreajustar a la CV). Se pueden proponer experimentos más costosos.
+- **`pendientes.md` es el registro del estado** (listas / en trabajo / por hacer, con tiempos estimados y
+  resultados). Se actualiza en cada avance; no se repite esa lista en el chat.
+- **Roadmap para Noelia: actualizarlo SIEMPRE en cada avance**, junto con `pendientes.md`. Es un doc de
+  Claude Docs: https://claude.ai/artifact/EiuLMjr9m15yzkAv5N6A2B (secciones "En curso", "Hecho" (tabla, una
+  fila por paso), "Falta", "Para decidir juntos", tabla de resultados original contra limpio y un diagrama
+  con tres columnas; en el diagrama, los textos tienen id: `n1-n`/`n1-b` para "En curso" y `t1-n`…`t5-b` para
+  "Falta"). Leerlo antes de editar; escribirlo en español simple, para alguien que no siguió la sesión.
+- Los procesos largos corren con **prioridad normal** (el 2026-12-02 se pidió dejar de bajarles la prioridad).
+
 ---
 
 # Contexto del proyecto
@@ -110,16 +123,22 @@ de la casa.
 | `src/folding.py` | `bls_best` (período, duración, t0), `fold_views` (vista global de 201 valores + local de 61, media por intervalo), `all_fold_views` (en paralelo) |
 | `src/models_mlp.py` | `FeedforwardClassifier`: MLP con estandarización dentro de `fit`, pérdida ponderada y opción `flip_views` |
 | `scripts/compute_folded.py` | Vistas plegadas de train y test → `results/folded_{train,test}.npz` (`views`, `bls`, `label`) |
-| `src/models_cnn.py` | `CNN1D` (3 bloques conv, global max pool) y `CNNClassifier` (`augment`, `noise_std`, `class_weight` ∈ {balanced, sqrt, none}, `cosine_lr`) |
-| `scripts/compute_features.py` | `--variante base\|sin_detrend\|sin_recorte\|ventana_301\|cadencia_15\|cadencia_60\|periodos_15\|todas`. Escribe `results/features_<variante>_{train,test}.csv` |
-| `scripts/run_ablation.py` | `--grupo clasicos\|cnn\|todos`, `--solo <nombres>`. Guarda `results/07_ablacion/<nombre>.csv` y `<nombre>_oof.npy`; se salta lo que ya existe |
+| `src/models_cnn.py` | `CNN1D` (3 bloques conv, global max pool; `antialias=True` usa `BlurPool1d`, pooling con suavizado previo) y `CNNClassifier` (`augment`, `noise_std`, `class_weight` ∈ {balanced, sqrt, none}, `cosine_lr`, `arch` ∈ `ARCHS` = base, profunda, ancha, maxavg, pool2, blur, pool2_blur; `n_tab` = híbrida; `tta_shifts` = promedio de la predicción sobre desplazamientos circulares) |
+| `src/pipelines.py` | `PIPELINES` "original", "limpio" (adoptado) y "limpio_hr" (descartado): preprocesamiento, cadencia, duraciones y períodos del BLS de cada uno; `features_path`, `ablation_dir` |
+| `src/preprocessing.py` | además: `bin_blocks` (promedio en bloques de 12 puntos desde el índice 8: pipeline limpio), `fill_repeats` y `remove_block_offsets` (intentos descartados) |
+| `src/features.py` | además: `log_periods`, features de consistencia (`consistency=True`, prefijo `cons_`) y de búsqueda del período con repetición exigida (`multi=True`, prefijo `blsm_`) |
+| `scripts/compute_features.py` | `--datos original\|limpio`, `--variante base\|sin_detrend\|sin_recorte\|ventana_301\|cadencia_15\|cadencia_60\|periodos_15\|grilla_log\|consistencia\|multipico\|completo\|todas`. Escribe `results/features_[limpio_]<variante>_{train,test}.csv` |
+| `scripts/run_ablation.py` | `--datos original\|limpio`, `--grupo clasicos\|cnn\|todos`, `--solo <nombres>`, `--repeats-cnn N`. Guarda `results/07_ablacion[_limpio]/<nombre>.csv` y `<nombre>_oof.npy`; se salta lo que ya existe. Configuraciones del limpio en `CNN_CONFIGS_LIMPIO` (incluye `cnn_final`) |
+| `scripts/check_leaks.py` | Detectores de fuga (repetidos, fase, pico en 4 c/d, CNN desplazada) por versión de los datos → `results/07_fugas.csv` |
+| `scripts/check_grid_invariance.py` | PR-AUC de la CNN con la validación corrida 0..S−1 puntos y con TTA, 7 configuraciones → `results/07_invariancia/` |
+| `scripts/evaluate_test.py` | Evaluación ÚNICA en test (exige `--ejecutar`, no sobrescribe): `--datos limpio --cnn cnn_final --features multipico` → `results/12_test_limpio/` |
 | `src/interpretability.py` | `saliency`, `grad_cam` (ReLU del último bloque conv), `smooth`, `bls_transit_mask` (puntos dentro de los tránsitos del mejor BLS) y `attention_on_transits` (concentración del Grad-CAM en esos tránsitos; ×1 = sin preferencia) |
 | `notebooks/08_interpretabilidad.ipynb` | Grad-CAM contra tránsitos BLS en el test, importancia por permutación del RF, análisis de errores con las predicciones fuera de fold y prueba de sesgo por campaña. `CNN_NOMBRE`/`CNN_PARAMS` al inicio: cambiarlos a la mejor CNN de la ablación. La CNN entrenada se guarda en `results/08_<nombre>.pt` (ignorado por git) |
 | `notebooks/07_ablacion.ipynb` | Lee `results/07_ablacion/` y genera `results/07_ablacion_resumen.csv` y `results/07_ablacion.png` |
 | `notebooks/09_modelos_ramo.ipynb` | M3 y M4: CV 5×5 de los modelos del ramo (→ `results/09_modelos/`), selección con lasso y contrastes con Holm sobre la ablación. Agrega sola las comparaciones de la CNN cuando estén sus resultados en `results/07_ablacion/` |
 | `notebooks/10_vista_plegada.ipynb` | M1: figura de las vistas y CV 5×5 de RF y red feedforward sobre vistas y 18 features + vistas (→ `results/10_plegado/`, `results/10_comparacion.csv`) |
 
-# Estado (actualizado 2026-11-17)
+# Estado (actualizado 2026-12-02)
 
 **Hecho hasta el informe de avance (pasos 1–8, octubre):** carga y exploración,
 preprocesamiento, protocolo de evaluación, features (estadísticos, FFT, BLS), baseline RF/XGB
@@ -155,11 +174,49 @@ README.
 - Al ejecutar notebooks con `nbconvert` en Windows aparecen `KeyError: ...joblib_memmapping_folder...`:
   es ruido de joblib al limpiar archivos temporales y no afecta los resultados.
 
-**En curso:**
-- PC de la casa: `run_ablation.py --grupo cnn` (8 configuraciones, ~1 h). Después, commit y push
-  de `results/07_ablacion/`, ejecutar el notebook 07 y completar las conclusiones de la CNN.
+**Hecho el 2026-12-02 (PC de la casa, Matías):**
+- Paso 15: grilla geométrica del BLS (`log_periods`), 7 features de consistencia (`consistency=True`,
+  prefijo `cons_`), arquitecturas de CNN (`ARCHS`: profunda, ancha, maxavg, pool2), CNN híbrida (`n_tab`) y
+  ajuste anidado (`TunedClassifier`).
+- Paso 16: **segunda fuga de información** (ver Hallazgos) y **pipeline limpio** (`src/pipelines.py`,
+  `bin_blocks`, `--datos limpio` en `compute_features.py`, `run_ablation.py` y `evaluate_test.py`),
+  `scripts/check_leaks.py`, `scripts/diagnose_augmentation.py`, ensamble por rankings y `scripts/evaluate_test.py`.
+- Borrador del informe final en `report/final/` (marcas `\pend{}` para lo que falta).
+- Paso 17: búsqueda del período con repetición exigida (features `blsm_`), ablación completa del limpio y **CNN
+  invariante a la grilla** (`BlurPool1d`, `tta_shifts`, `scripts/check_grid_invariance.py`), con la CNN final
+  elegida (`cnn_final`, CV 5×1 = 0,250). Roadmap para Noelia en Claude Docs.
+- **El estado detallado y los pendientes con tiempos están en `pendientes.md`** (se actualiza en cada avance).
+  Lo siguiente es la CV 5×5 de `cnn_final` (pendiente), el contraste con el RF y la evaluación única en test.
 
 # Hallazgos importantes
+
+- **⚠ Segunda fuga de información (2026-12-02), más grave que la de la mediana. Todo resultado nuevo se
+  hace con `--datos limpio`.** Las estrellas con planeta están armadas en **bloques de 12 puntos** (6 h): salto
+  entre bloques y primer valor repetido, siempre en la misma fase (los bloques empiezan en los índices 8, 20,
+  32…; así ocurre en 36/37 planetas de train y 5/5 de test). Detectores (`results/07_fugas.csv`): fracción de
+  repetidos AP 0,96 (train) y 1,0 (test); RF sobre la variación por fase módulo 24, 1,0. La **CNN** del pipeline
+  original dependía de esto (correr la validación 1 punto la deja en el azar; por eso la augmentation la
+  "empeoraba"), y el **RF** lo aprovechaba vía `fft_peak_freq` (8/37 planetas con pico en 4 c/d, 0 sin planeta;
+  sin esa feature, 0,394 → 0,332). Quitar solo los repetidos (`fill_repeats`) no basta. La corrección adoptada es
+  **promediar en bloques alineados** (`bin_blocks`: 265 puntos por curva, 1 cada 6 h), que deja todos los
+  detectores en el azar. En el limpio, la CNN sin augmentation aún depende de la alineación de la grilla, así que
+  se entrena **siempre con augmentation** (`CNN_DEFAULTS_LIMPIO` en `run_ablation.py`). Los resultados del pipeline
+  original se conservan para documentar la fuga (`results/07_ablacion/`).
+
+- **CNN y la grilla (2026-12-02, `results/07_invariancia/`).** En el limpio, la CNN sin augmentation daba 0,349,
+  pero era un **artefacto**: corrida 1 bloque baja a 0,12 y, promediando sobre todos los desplazamientos, a 0,06.
+  Los tránsitos caen al azar respecto de la grilla, así que **no se elige "la alineación que mejor resulta"**
+  (sería seleccionar el artefacto). La solución es hacer la red invariante: pooling con suavizado previo
+  (BlurPool, Zhang 2019; arquitectura `pool2_blur`) más el promedio de la predicción sobre los 8 desplazamientos
+  posibles (`tta_shifts=8`), que es invariante por construcción. CNN sola invariante: 0,161 (antes 0,108).
+- **Mejor modelo limpio: CNN híbrida invariante con las 23 features `multipico`, con augmentation y 60 épocas
+  (`cnn_final` = `cnn_hibrida_multi_aug_inv`): 0,250 ± 0,060 en CV 5×1.** En esos mismos 5 folds el RF multipico da
+  0,158 (su 0,217 es la media de 25 folds): la híbrida le gana en los 5. **Ojo: comparar siempre fold a fold; un 5×1
+  contra un 5×5 no es comparable.** El ensamble CNN + RF por rankings no mejora (0,20). Se eligió entre varias
+  configuraciones mirando la misma CV: hay algo de selección, que hay que reportar.
+- **Búsqueda del período con repetición exigida (features `blsm_`, variante `multipico`)**: el RF sube de 0,161 a
+  0,217 en 5×5 (mejora en 19/25 folds; Wilcoxon p = 0,001; t corregido p = 0,18). En XGBoost no cambia. Las features
+  de consistencia y la grilla geométrica no aportan; el ajuste anidado de hiperparámetros empeora (se descarta).
 
 - **Vista plegada (M1): no mejora; es un resultado negativo que hay que reportar** (CV 5×5,
   `results/10_comparacion.csv`). RF sobre las vistas 0,21; red feedforward 0,11 (0,13 con
@@ -308,7 +365,13 @@ variantes y quedarse con la mejor infla los resultados. Por eso: (1) el informe 
 probado**, no solo lo que funcionó; (2) el **test se toca una sola vez al final**, con los modelos
 ya decididos; (3) las comparaciones usan siempre la misma partición y diferencias pareadas.
 
-# Pendiente (por prioridad), entrega el 2026-11-20
+# Pendiente
+
+**Desde el 2026-12-02 la lista vigente, con tiempos, está en `pendientes.md`** (resumen: CV 5×5 de `cnn_final`,
+contraste con el RF, evaluación única en test, notebooks 07/08/11, informe final con la fuga, README y
+presentación). Lo de abajo es la lista de noviembre, previa a la segunda fuga; queda como historia.
+
+## Lista de noviembre (histórica), entrega original el 2026-11-20
 
 1. M1, M3 y M4 están hechas (notebooks 10 y 09). **M2** (features contra binarias eclipsantes y
    segundo/tercer mejor período del BLS) es opcional: ataca justo el cuello de botella de la

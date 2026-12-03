@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.data import load_split
 from src.evaluation import repeated_cv, summarize_cv
-from src.models_classic import TunedClassifier, make_random_forest, make_xgboost, select_columns
+from src.models_classic import MODELOS_RAMO, TunedClassifier, make_random_forest, make_xgboost, select_columns
 from src.pipelines import PIPELINES, ablation_dir
 from src.pipelines import features_path as _features_path
 from src.preprocessing import preprocess
@@ -73,6 +73,7 @@ CNN_CONFIGS = {
 # resultado no se puede atribuir a los tránsitos. Cada variante cambia UNA cosa respecto de esa base;
 # "cnn_sin_aug" (la base del informe de avance) queda como contraste.
 CNN_DEFAULTS_LIMPIO = {"augment": True, "epochs": 60}
+INV = {"augment": False, "epochs": 20, "arch": "pool2_blur", "tta_shifts": 8}
 CNN_CONFIGS_LIMPIO = {
     "cnn_base":         {},
     "cnn_sin_aug":      {"model": {"augment": False, "epochs": 20}},
@@ -90,6 +91,15 @@ CNN_CONFIGS_LIMPIO = {
     "cnn_ventana_301":  {"prep": {"window": "larga"}},
     "cnn_hibrida":      {"tab": "base"},
     "cnn_hibrida_cons": {"tab": "consistencia"},
+    "cnn_hibrida_multi": {"tab": "multipico"},
+    "cnn_hibrida_completa": {"tab": "completo"},
+    # Invariantes a la grilla (scripts/check_grid_invariance.py): pooling 2 con suavizado previo y promedio de la
+    # predicción sobre los 8 desplazamientos posibles. Sin augmentation da 0,161 (el 0,349 de cnn_sin_aug era artefacto).
+    "cnn_inv":                   {"model": INV},
+    "cnn_hibrida_multi_inv":     {"tab": "multipico", "model": INV},
+    "cnn_hibrida_multi_aug_inv": {"tab": "multipico", "model": {"arch": "pool2_blur", "tta_shifts": 8}},
+    # CNN final (elegida en CV 5x1: 0,250 contra 0,158 del RF multipico en los mismos 5 folds). Se corre en 5x5.
+    "cnn_final":                 {"tab": "multipico", "model": {"arch": "pool2_blur", "tta_shifts": 8}},
 }
 
 
@@ -105,7 +115,7 @@ def cnn_params(cfg: dict, epochs: int) -> dict:
 
 # Modelos clásicos (18 features): ponderación de clases y variantes de features de compute_features.py.
 FEATURE_VARIANTS = ["base", "sin_detrend", "sin_recorte", "ventana_301", "cadencia_15", "cadencia_60", "periodos_15",
-                    "grilla_log", "consistencia"]
+                    "grilla_log", "consistencia", "multipico", "completo"]
 CLASSIC_MODELS = {"rf": make_random_forest, "xgb": make_xgboost}
 
 
@@ -116,6 +126,9 @@ def classic_configs() -> dict:
         configs[f"{m}_sin_peso"] = {"model": m, "features": "base", "balanced": False}
         for v in FEATURE_VARIANTS[1:]:
             configs[f"{m}_{v}"] = {"model": m, "features": v, "balanced": True}
+    if DATOS != "original":   # en el original están en results/09_modelos/ (notebook 09)
+        for m in MODELOS_RAMO:
+            configs[f"ramo_{m}"] = {"ramo": m, "features": "base"}
     for m in CLASSIC_MODELS:   # al final: son las más lentas (búsqueda de hiperparámetros dentro de cada fold)
         configs[f"{m}_ajustado"] = {"model": m, "features": "base", "tuned": True}
     return configs
@@ -153,6 +166,8 @@ def run_classic(solo, repeats: int) -> None:
                 on_fit=lambda m, r, f: elegidos.append({"repeat": r, "fold": f, "pr_auc_interno": m.inner_score_,
                                                          **m.best_params_}))
             pd.DataFrame(elegidos).to_csv(OUT_DIR / f"{nombre}_params.csv", index=False)
+        elif "ramo" in cfg:
+            folds, oof = repeated_cv(MODELOS_RAMO[cfg["ramo"]], X, y, n_splits=5, n_repeats=repeats)
         else:
             make = CLASSIC_MODELS[cfg["model"]]
             folds, oof = repeated_cv(lambda: make(balanced=cfg["balanced"]), X, y, n_splits=5, n_repeats=repeats)
