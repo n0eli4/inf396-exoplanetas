@@ -61,13 +61,14 @@ def stat_features(Z: np.ndarray) -> pd.DataFrame:
     })
 
 
-def fft_features(Z: np.ndarray, cadence_min: float = CADENCE_MIN) -> pd.DataFrame:
+def fft_features(Z: np.ndarray, cadence_min: float = CADENCE_MIN, high_freq: float = 5.0) -> pd.DataFrame:
     """Features del espectro de potencia (FFT).
 
     peak_freq: frecuencia (ciclos/día) del pico más fuerte, excluyendo la frecuencia 0.
     peak_ratio: potencia del pico / mediana del espectro (qué tan destacado es).
     low_frac / high_frac: fracción de la potencia total en frecuencias bajas (< 0,5 ciclos/día)
-        y altas (> 5 ciclos/día).
+        y altas (> high_freq ciclos/día; 5 por defecto, 1 en el pipeline limpio, cuya frecuencia
+        máxima es 2 ciclos/día).
     """
     n = Z.shape[1]
     dt_days = cadence_min / (60 * 24)
@@ -81,7 +82,7 @@ def fft_features(Z: np.ndarray, cadence_min: float = CADENCE_MIN) -> pd.DataFram
         "fft_peak_freq": freqs[peak_idx],
         "fft_peak_ratio": peak / np.maximum(np.median(power, axis=1), 1e-12),
         "fft_low_frac": power[:, freqs < 0.5].sum(axis=1) / total,
-        "fft_high_frac": power[:, freqs > 5.0].sum(axis=1) / total,
+        "fft_high_frac": power[:, freqs > high_freq].sum(axis=1) / total,
     })
 
 
@@ -164,10 +165,15 @@ def all_features(
     periods: np.ndarray = PERIODS,
     n_jobs: int = -1,
     consistency: bool = False,
+    durations: np.ndarray = DURATIONS,
+    fft_high: float = 5.0,
 ) -> pd.DataFrame:
-    """Concatena estadísticos, FFT y BLS en un solo DataFrame (una fila por estrella)."""
+    """Concatena estadísticos, FFT y BLS en un solo DataFrame (una fila por estrella).
+
+    durations y fft_high dependen de la resolución de la curva (ver src/pipelines.py).
+    """
     return pd.concat(
-        [stat_features(Z), fft_features(Z, cadence_min),
-         bls_features(Z, cadence_min, periods, n_jobs=n_jobs, consistency=consistency)],
+        [stat_features(Z), fft_features(Z, cadence_min, fft_high),
+         bls_features(Z, cadence_min, periods, durations, n_jobs=n_jobs, consistency=consistency)],
         axis=1,
     )

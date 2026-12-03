@@ -1,6 +1,7 @@
 """Estudio de ablación: cambia UNA decisión de diseño a la vez y mide su efecto en CV.
 
-Cada configuración guarda en results/07_ablacion/:
+Cada configuración guarda en results/07_ablacion/ (pipeline original) o results/07_ablacion_limpio/ (--datos limpio,
+sin la fuga de información; ver src/pipelines.py):
     <nombre>.csv      métricas por fold (repeat, fold, recall, precision, f1, pr_auc)
     <nombre>_oof.npy  predicciones fuera de fold, (n_repeats, n_estrellas), para elegir umbral y analizar errores
 Si el .csv ya existe, la configuración se salta: el script se puede cortar y volver a lanzar.
@@ -10,9 +11,10 @@ Uso (desde la raíz del repo):
     python scripts/run_ablation.py --grupo cnn        # CNN, ~7 min por configuración con 12 hilos
     python scripts/run_ablation.py                    # ambos
     python scripts/run_ablation.py --grupo cnn --solo cnn_base cnn_aug
+    python scripts/run_ablation.py --datos limpio      # todo sobre el pipeline limpio
 
 Las variantes de preprocesamiento/cadencia de los modelos clásicos necesitan antes:
-    python scripts/compute_features.py --variante todas
+    python scripts/compute_features.py [--datos limpio] --variante todas
 """
 import argparse
 import sys
@@ -28,9 +30,12 @@ sys.path.insert(0, str(ROOT))
 from src.data import load_split
 from src.evaluation import repeated_cv, summarize_cv
 from src.models_classic import TunedClassifier, make_random_forest, make_xgboost, select_columns
+from src.pipelines import PIPELINES, ablation_dir
+from src.pipelines import features_path as _features_path
 from src.preprocessing import preprocess
 
-OUT_DIR = ROOT / "results" / "07_ablacion"
+DATOS = "original"                  # lo cambia --datos
+OUT_DIR = ablation_dir(DATOS)
 
 # CNN: la base es la versión del informe de avance (sin augmentation, peso balanceado, tasa fija,
 # ventana 101, recorte 4σ). Ordenadas por prioridad, por si no alcanza el tiempo para correrlas todas.
@@ -42,15 +47,61 @@ CNN_CONFIGS = {
     "cnn_cosine":      {"model": {"cosine_lr": True}},
     "cnn_sin_detrend": {"prep": {"window": None}},
     "cnn_sin_recorte": {"prep": {"n_sigma": None}},
-    "cnn_ventana_301": {"prep": {"window": 301}},
+    "cnn_ventana_301": {"prep": {"window": "larga"}},   # 301 puntos en el original, 25 bloques en el limpio
+    # Más épocas: con augmentation la red no alcanzaba a aprender el entrenamiento en 20 (diagnóstico).
+    "cnn_60_epocas":   {"model": {"epochs": 60}},
+    "cnn_aug_60":      {"model": {"augment": True, "epochs": 60}},
+    # Combinaciones sobre el peso √ (la mejor opción individual: 0,27 -> 0,44). Se agregaron DESPUÉS de ver la
+    # ablación, así que su resultado está elegido mirando la misma CV: se reportan todas y la CNN final se
+    # confirma con CV 5x5 y una sola evaluación en el test.
+    "cnn_sqrt_aug":        {"model": {"class_weight": "sqrt", "augment": True}},
+    "cnn_sqrt_cosine":     {"model": {"class_weight": "sqrt", "cosine_lr": True}},
+    "cnn_sqrt_aug_cosine": {"model": {"class_weight": "sqrt", "augment": True, "cosine_lr": True}},
     # Arquitectura (ver ARCHS en src/models_cnn.py).
     "cnn_profunda":    {"model": {"arch": "profunda"}},
     "cnn_ancha":       {"model": {"arch": "ancha"}},
     "cnn_maxavg":      {"model": {"arch": "maxavg"}},
+    "cnn_pool2":       {"model": {"arch": "pool2"}},   # pooling de 2: pensado para las curvas cortas del limpio
     # Híbridas: la curva más las features tabulares de results/features_<tab>_train.csv.
     "cnn_hibrida":      {"tab": "base"},           # + 18 features (estadísticos, FFT, BLS)
     "cnn_hibrida_cons": {"tab": "consistencia"},   # + 18 + 7 de consistencia del tránsito
 }
+
+# CNN en el pipeline limpio. La base se entrena SIEMPRE con augmentation (desplazamiento circular, inversión y
+# ruido) y 60 épocas: sin augmentation, la CNN sigue dependiendo de la alineación de la grilla (en el fold 0, su
+# PR-AUC pasa de 0,22 a 0,02 al correr la validación 1 bloque; con augmentation es invariante), así que su
+# resultado no se puede atribuir a los tránsitos. Cada variante cambia UNA cosa respecto de esa base;
+# "cnn_sin_aug" (la base del informe de avance) queda como contraste.
+CNN_DEFAULTS_LIMPIO = {"augment": True, "epochs": 60}
+CNN_CONFIGS_LIMPIO = {
+    "cnn_base":         {},
+    "cnn_sin_aug":      {"model": {"augment": False, "epochs": 20}},
+    "cnn_20_epocas":    {"model": {"epochs": 20}},
+    "cnn_sin_ruido":    {"model": {"noise_std": 0.0}},
+    "cnn_peso_sqrt":    {"model": {"class_weight": "sqrt"}},
+    "cnn_peso_none":    {"model": {"class_weight": "none"}},
+    "cnn_cosine":       {"model": {"cosine_lr": True}},
+    "cnn_pool2":        {"model": {"arch": "pool2"}},
+    "cnn_profunda":     {"model": {"arch": "profunda"}},
+    "cnn_ancha":        {"model": {"arch": "ancha"}},
+    "cnn_maxavg":       {"model": {"arch": "maxavg"}},
+    "cnn_sin_detrend":  {"prep": {"window": None}},
+    "cnn_sin_recorte":  {"prep": {"n_sigma": None}},
+    "cnn_ventana_301":  {"prep": {"window": "larga"}},
+    "cnn_hibrida":      {"tab": "base"},
+    "cnn_hibrida_cons": {"tab": "consistencia"},
+}
+
+
+def cnn_configs() -> dict:
+    return CNN_CONFIGS if DATOS == "original" else CNN_CONFIGS_LIMPIO
+
+
+def cnn_params(cfg: dict, epochs: int) -> dict:
+    """Parámetros de CNNClassifier de una configuración (con los valores por defecto del pipeline)."""
+    defaults = {} if DATOS == "original" else CNN_DEFAULTS_LIMPIO
+    return {"epochs": epochs, **defaults, **cfg.get("model", {})}
+
 
 # Modelos clásicos (18 features): ponderación de clases y variantes de features de compute_features.py.
 FEATURE_VARIANTS = ["base", "sin_detrend", "sin_recorte", "ventana_301", "cadencia_15", "cadencia_60", "periodos_15",
@@ -71,8 +122,7 @@ def classic_configs() -> dict:
 
 
 def features_path(variant: str) -> Path:
-    sufijo = "" if variant == "base" else f"{variant}_"
-    return ROOT / "results" / f"features_{sufijo}train.csv"
+    return _features_path(DATOS, variant, "train")
 
 
 def save(nombre: str, folds: pd.DataFrame, oof: np.ndarray, seconds: float) -> None:
@@ -91,7 +141,7 @@ def run_classic(solo, repeats: int) -> None:
         path = features_path(cfg["features"])
         if not path.exists():
             print(f"{nombre:<20} se salta: falta {path.name} "
-                  f"(python scripts/compute_features.py --variante {cfg['features']})", flush=True)
+                  f"(python scripts/compute_features.py --datos {DATOS} --variante {cfg['features']})", flush=True)
             continue
         F = pd.read_csv(path)
         X, y = F[select_columns(F, "todas")].to_numpy(), F["label"].to_numpy()
@@ -113,20 +163,22 @@ def run_cnn(solo, repeats: int, epochs: int) -> None:
     from src.models_cnn import CNNClassifier   # import tardío: torch solo se carga si se usa
     X, y = load_split("train")
     cache = {}
-    for nombre, cfg in CNN_CONFIGS.items():
+    for nombre, cfg in cnn_configs().items():
         if (solo and nombre not in solo) or (OUT_DIR / f"{nombre}.csv").exists():
             continue
-        prep = cfg.get("prep", {})
+        prep = {**PIPELINES[DATOS]["prep"], **cfg.get("prep", {})}
+        if prep.get("window") == "larga":
+            prep["window"] = PIPELINES[DATOS]["ventana_larga"]
         key = tuple(sorted(prep.items()))
         if key not in cache:
             cache[key] = preprocess(X, **prep)
         Z = cache[key]
-        params = {"epochs": epochs, **cfg.get("model", {})}
+        params = cnn_params(cfg, epochs)
         if "tab" in cfg:   # híbrida: las features van como columnas finales de X (ver CNNClassifier.n_tab)
             path = features_path(cfg["tab"])
             if not path.exists():
                 print(f"{nombre:<20} se salta: falta {path.name} "
-                      f"(python scripts/compute_features.py --variante {cfg['tab']})", flush=True)
+                      f"(python scripts/compute_features.py --datos {DATOS} --variante {cfg['tab']})", flush=True)
                 continue
             F = pd.read_csv(path)
             assert np.array_equal(F["label"].to_numpy(), y), "las features no están en el orden de exoTrain"
@@ -140,12 +192,15 @@ def run_cnn(solo, repeats: int, epochs: int) -> None:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--datos", choices=list(PIPELINES), default="original")
     parser.add_argument("--grupo", choices=["clasicos", "cnn", "todos"], default="todos")
     parser.add_argument("--solo", nargs="*", help="correr solo estas configuraciones")
     parser.add_argument("--repeats-clasicos", type=int, default=5)
     parser.add_argument("--repeats-cnn", type=int, default=1)
     parser.add_argument("--epochs", type=int, default=20)
     args = parser.parse_args()
+    global DATOS, OUT_DIR
+    DATOS, OUT_DIR = args.datos, ablation_dir(args.datos)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     if args.grupo in ("clasicos", "todos"):
         run_classic(args.solo, args.repeats_clasicos)

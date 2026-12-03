@@ -53,6 +53,7 @@ ARCHS = {
     "profunda": {"channels": (16, 32, 64, 128), "kernel_sizes": (7, 5, 5, 5)},  # 4 bloques: campo receptivo ~4 veces mayor
     "ancha":    {"kernel_sizes": (15, 11, 7)},                                  # filtros más largos que un tránsito típico
     "maxavg":   {"global_pool": "maxavg"},                                      # máximo y promedio globales
+    "pool2":    {"pool": 2},                                                    # menos reducción: curvas cortas (limpio)
 }
 
 
@@ -69,7 +70,8 @@ def _to_tensor(X: np.ndarray) -> torch.Tensor:
     return torch.tensor(np.clip(X, CLIP_MIN, CLIP_MAX), dtype=torch.float32).unsqueeze(1)
 
 
-def augment_batch(xb: torch.Tensor, gen: torch.Generator, noise_std: float = 0.1) -> torch.Tensor:
+def augment_batch(xb: torch.Tensor, gen: torch.Generator, noise_std: float = 0.1, shift: bool = True,
+                  flip: bool = True) -> torch.Tensor:
     """Data augmentation para series de tiempo, aplicada a cada curva del lote por separado.
 
     - Desplazamiento circular aleatorio: el tránsito puede ocurrir en cualquier instante.
@@ -78,11 +80,13 @@ def augment_batch(xb: torch.Tensor, gen: torch.Generator, noise_std: float = 0.1
     - Ruido gaussiano de desviación noise_std (en unidades de la desviación robusta, ya normalizada).
     """
     n, _, length = xb.shape
-    shifts = torch.randint(0, length, (n,), generator=gen)
-    idx = (torch.arange(length).unsqueeze(0) + shifts.unsqueeze(1)) % length   # (n, length)
-    xb = torch.gather(xb, 2, idx.unsqueeze(1))
-    flip = torch.rand(n, generator=gen) < 0.5
-    xb = torch.where(flip[:, None, None], xb.flip(2), xb)
+    if shift:
+        shifts = torch.randint(0, length, (n,), generator=gen)
+        idx = (torch.arange(length).unsqueeze(0) + shifts.unsqueeze(1)) % length   # (n, length)
+        xb = torch.gather(xb, 2, idx.unsqueeze(1))
+    if flip:
+        flip_mask = torch.rand(n, generator=gen) < 0.5
+        xb = torch.where(flip_mask[:, None, None], xb.flip(2), xb)
     if noise_std > 0:
         xb = xb + noise_std * torch.randn(xb.shape, generator=gen)
     return xb
@@ -106,6 +110,8 @@ class CNNClassifier(BaseEstimator, ClassifierMixin):
 
     Opciones (todas apagadas por defecto, equivalen a la versión inicial del informe de avance):
         augment: aplica augment_batch a cada lote de entrenamiento.
+        aug_shift, aug_flip: con augment=True, activan el desplazamiento circular y la inversión temporal (ambos
+            encendidos por defecto); noise_std=0 apaga el ruido. Sirven para medir cada transformación por separado.
         class_weight: 'balanced', 'sqrt' o 'none' (ver class_pos_weight).
         cosine_lr: tasa de aprendizaje decreciente (coseno) a lo largo de las épocas.
         arch: nombre de una variante de ARCHS ('base', 'profunda', 'ancha', 'maxavg').
@@ -117,8 +123,8 @@ class CNNClassifier(BaseEstimator, ClassifierMixin):
     """
 
     def __init__(self, epochs=20, batch_size=64, lr=1e-3, weight_decay=1e-4, dropout=0.3, augment=False,
-                 noise_std=0.1, class_weight="balanced", cosine_lr=False, arch="base", n_tab=0, seed=0,
-                 verbose=False):
+                 noise_std=0.1, aug_shift=True, aug_flip=True, class_weight="balanced", cosine_lr=False, arch="base",
+                 n_tab=0, seed=0, verbose=False):
         self.epochs = epochs
         self.batch_size = batch_size
         self.lr = lr
@@ -126,6 +132,8 @@ class CNNClassifier(BaseEstimator, ClassifierMixin):
         self.dropout = dropout
         self.augment = augment
         self.noise_std = noise_std
+        self.aug_shift = aug_shift
+        self.aug_flip = aug_flip
         self.class_weight = class_weight
         self.cosine_lr = cosine_lr
         self.arch = arch
@@ -162,7 +170,7 @@ class CNNClassifier(BaseEstimator, ClassifierMixin):
             total = 0.0
             for i in range(0, n, self.batch_size):
                 idx = perm[i:i + self.batch_size]
-                xb = augment_batch(Xt[idx], gen, self.noise_std) if self.augment else Xt[idx]
+                xb = augment_batch(Xt[idx], gen, self.noise_std, self.aug_shift, self.aug_flip) if self.augment else Xt[idx]
                 tb = Tt[idx] if Tt is not None else None
                 opt.zero_grad()
                 loss = loss_fn(self.net_(xb, tb), yt[idx])

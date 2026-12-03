@@ -152,6 +152,36 @@ def holm(pvalues) -> np.ndarray:
     return ajust
 
 
+def rank_average(scores: list) -> np.ndarray:
+    """Ensamble por promedio de rankings: cada modelo ordena las estrellas y se promedia la posición (en (0, 1]).
+
+    Se promedian rankings y no probabilidades porque los modelos no están calibrados entre sí (la CNN entrenada
+    con peso de clase da probabilidades muy distintas a las del Random Forest); el ranking solo usa el orden, que
+    es lo que mide PR-AUC.
+    """
+    return np.mean([stats.rankdata(s) / len(s) for s in scores], axis=0)
+
+
+def ensemble_cv(oofs: list, y: np.ndarray, n_splits: int = 5, seed: int = 0,
+                threshold: float = 0.5) -> tuple[pd.DataFrame, np.ndarray]:
+    """Evalúa el ensamble por rankings con las predicciones fuera de fold ya guardadas de cada modelo.
+
+    oofs: arrays (n_repeats, n_estrellas) de repeated_cv, todos con la MISMA partición (mismo seed). Se usan las
+    repeticiones comunes a todos. Los rankings se calculan DENTRO de cada fold de validación, igual que en el test
+    se calcularán dentro del conjunto de prueba: mezclar folds compararía puntajes de modelos distintos.
+    Devuelve (folds con las métricas, oof del ensamble), con el mismo formato que repeated_cv.
+    """
+    n_repeats = min(np.atleast_2d(o).shape[0] for o in oofs)
+    cv = RepeatedStratifiedKFold(n_splits=n_splits, n_repeats=n_repeats, random_state=seed)
+    oof = np.zeros((n_repeats, len(y)))
+    rows = []
+    for k, (_, va) in enumerate(cv.split(np.zeros(len(y)), y)):
+        repeat, fold = divmod(k, n_splits)
+        oof[repeat, va] = rank_average([np.atleast_2d(o)[repeat, va] for o in oofs])
+        rows.append({"repeat": repeat, "fold": fold, **compute_metrics(y[va], oof[repeat, va], threshold)})
+    return pd.DataFrame(rows), oof
+
+
 def summarize_cv(folds: pd.DataFrame) -> pd.DataFrame:
     """Media y desviación estándar de cada métrica a través de los folds."""
     return folds[list(METRICS)].agg(["mean", "std"]).T
