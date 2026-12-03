@@ -197,7 +197,8 @@ README.
   notebooks 07 (las dos ablaciones) y 11 (mejoras y modelo final), con las figuras del limpio.
 - 2026-12-03 (noche): la vista plegada **no se repite en el limpio** (justificado en el notebook 10 y en el informe) y el
   **informe final quedó reescrito** sobre el pipeline limpio (`report/final/informe_final.tex`, 17 páginas, sin `\pend{}`;
-  incluye la tabla "Por qué cambian los números" frente al informe de avance). Falta el README y la presentación.
+  incluye la tabla "Por qué cambian los números" frente al informe de avance; commit `a7dd05f`) y el **README**
+  quedó al día con el pipeline limpio. Falta la presentación.
 
 # Hallazgos importantes
 
