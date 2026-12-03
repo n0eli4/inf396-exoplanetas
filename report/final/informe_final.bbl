@@ -16,6 +16,12 @@ Leo Breiman.
 \newblock Random forests.
 \newblock {\em Machine Learning}, 45(1):5--32, 2001.
 
+\bibitem{cawley2010}
+Gavin~C. Cawley and Nicola L.~C. Talbot.
+\newblock On over-fitting in model selection and subsequent selection bias in
+  performance evaluation.
+\newblock {\em Journal of Machine Learning Research}, 11:2079--2107, 2010.
+
 \bibitem{chen2016}
 Tianqi Chen and Carlos Guestrin.
 \newblock {XGBoost}: A scalable tree boosting system.
@@ -27,10 +33,22 @@ Bradley Efron and Robert~J. Tibshirani.
 \newblock {\em An Introduction to the Bootstrap}.
 \newblock Chapman \& Hall, New York, 1993.
 
+\bibitem{hippke2019}
+Michael Hippke and Ren{\'e} Heller.
+\newblock Optimized transit detection algorithm to search for periodic transits
+  of small planets.
+\newblock {\em Astronomy \& Astrophysics}, 623:A39, 2019.
+
 \bibitem{holm1979}
 Sture Holm.
 \newblock A simple sequentially rejective multiple test procedure.
 \newblock {\em Scandinavian Journal of Statistics}, 6(2):65--70, 1979.
+
+\bibitem{kaufman2012}
+Shachar Kaufman, Saharon Rosset, Claudia Perlich, and Ori Stitelman.
+\newblock Leakage in data mining: Formulation, detection, and avoidance.
+\newblock {\em ACM Transactions on Knowledge Discovery from Data},
+  6(4):15:1--15:21, 2012.
 
 \bibitem{kaggle_kepler}
 Kepler labelled time series data.
@@ -97,12 +115,10 @@ Christopher~J. Shallue and Andrew Vanderburg.
   chain around {Kepler-80} and an eighth planet around {Kepler-90}.
 \newblock {\em The Astronomical Journal}, 155(2):94, 2018.
 
-\bibitem{simonyan2014}
-Karen Simonyan, Andrea Vedaldi, and Andrew Zisserman.
-\newblock Deep inside convolutional networks: Visualising image classification
-  models and saliency maps.
-\newblock In {\em Workshop at the International Conference on Learning
-  Representations (ICLR)}, 2014.
-\newblock arXiv:1312.6034.
+\bibitem{zhang2019}
+Richard Zhang.
+\newblock Making convolutional networks shift-invariant again.
+\newblock In {\em Proceedings of the 36th International Conference on Machine
+  Learning (ICML)}, volume~97 of {\em PMLR}, pages 7324--7334, 2019.
 
 \end{thebibliography}

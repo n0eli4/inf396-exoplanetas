@@ -16,6 +16,8 @@ results/*.npy
 # Archivos temporales de LaTeX (los .tex, .bib y el PDF final SI se suben)
 *.aux
 *.log
+*.fls
+*.fdb_latexmk
 *.out
 *.blg
 *.synctex.gz

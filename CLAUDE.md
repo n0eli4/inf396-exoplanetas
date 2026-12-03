@@ -194,8 +194,10 @@ README.
   final en 5×5, **modelo principal = ensamble CNN final + RF multipico** (decidido antes del test) y **evaluación
   única en test hecha** (`results/12_test_limpio/`; **no volver a correrla**).
 - 2026-12-03 (tarde): interpretabilidad en el limpio (`scripts/interpret_cnn.py`, notebook 12, commit `63e8b91`) y
-  notebooks 07 (las dos ablaciones) y 11 (mejoras y modelo final), con las figuras del limpio. Lo siguiente es la vista
-  plegada en el limpio (o justificar no repetirla), el informe, el README y la presentación.
+  notebooks 07 (las dos ablaciones) y 11 (mejoras y modelo final), con las figuras del limpio.
+- 2026-12-03 (noche): la vista plegada **no se repite en el limpio** (justificado en el notebook 10 y en el informe) y el
+  **informe final quedó reescrito** sobre el pipeline limpio (`report/final/informe_final.tex`, 17 páginas, sin `\pend{}`;
+  incluye la tabla "Por qué cambian los números" frente al informe de avance). Falta el README y la presentación.
 
 # Hallazgos importantes
 
@@ -252,6 +254,8 @@ README.
   detectados son indistinguibles de una estrella sin planeta en las features (**cuello de botella: búsqueda del
   período**). El planeta 0 del test (nadie lo encuentra) tiene caídas de 1–2 puntos que el promedio en bloques de 6 h
   diluye ~12 veces: **posible costo de la corrección de la fuga**, reportarlo como limitación.
+- **Familias de features en el limpio (notebook 11, sección 0, `results/11_familias.csv`):** estadísticos 0,04/0,03 (RF/XGB),
+  FFT 0,03/0,04, BLS 0,16/0,16, todas 0,16/0,18. **Sin la fuga, la FFT ya no aporta**: su 0,14 del original era la fuga.
 - **Qué sobrevive a la fuga (notebook 07, sección 3):** el detrending como decisión principal, la poca importancia del
   peso de clase y la sensibilidad a la cadencia (en el limpio, 30 min es la mejor: 15 y 60 empeoran). No sobreviven la
   mejora con 60 min o períodos hasta 15 d, la importancia del recorte y la ventana larga, ni la ablación de la CNN original.

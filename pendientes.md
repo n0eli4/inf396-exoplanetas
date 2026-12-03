@@ -235,7 +235,7 @@ de cada fold), la partición es la misma en todo, el umbral se elige en CV, la c
 
 | Tarea | Avance | Tiempo restante |
 |---|---|---|
-| — | Nada corriendo. Siguiente: vista plegada en el limpio o su justificación (tarea 7) y el informe (tarea 8) | — |
+| — | Nada corriendo. Siguiente: README (tarea 9) y presentación (tarea 10). Opcional: experimento de inyección y recuperación (tarea 11) | — |
 
 ## ⏳ Por hacer (sobre el pipeline limpio)
 
@@ -247,12 +247,13 @@ de cada fold), la partición es la misma en todo, el umbral se elige en CV, la c
 | 5 | ✅ Interpretabilidad en el limpio: `scripts/interpret_cnn.py` y notebook `12_interpretabilidad_limpio` (2026-12-03), commit "Paso 19" | — | — |
 | 6 | ✅ Notebook 07 con las dos ablaciones y notebook 11 con las mejoras, el modelo final, la estimación sin los folds de selección y el test (2026-12-03), commit "Paso 20" | — | — |
 | 6b | ✅ Figuras del limpio: `results/12_fuga_bloques.png`, `07_ablacion_limpio.png`, `11_invariancia.png` y `11_comparacion_final.png` | — | — |
-| 7 | Vista plegada en el limpio (notebook 10 y `compute_folded.py`), o justificar en el informe por qué no se repite | ~30 min | ~5 min |
-| 8 | Informe: sección de la fuga y de la invariancia, todas las tablas con el limpio y el original como contraste; completar `\pend{}`; explicar por qué cambian los números respecto del informe de avance (−20 si no) | ~3 h | ~1 min |
+| 7 | ✅ Vista plegada: **no se repite en el limpio**, justificado en el notebook 10 (celda 0) y en el informe (sección 6.6): depende del período del BLS (justo lo que falla), sus features ya están en las 6 del BLS, y en el original ya empeoraba al RF con 18 features (0,32 contra 0,39) | — | — |
+| 8 | ✅ Informe final reescrito (2026-12-03, `report/final/informe_final.tex`, 17 páginas, sin `\pend{}`): las dos fugas, versiones original/limpio, invariancia, tablas del limpio con el original como contraste, sesgo de selección, test único, interpretabilidad, el planeta perdido y "Por qué cambian los números" (tabla de lo prometido en el avance). Nueva tabla de familias en el limpio (`results/11_familias.csv`, sección 0 del notebook 11): **sin la fuga, la FFT no aporta (0,03, como los estadísticos)**; el BLS lo es todo. Falta solo una relectura de Noelia | — | — |
 | 9 | README con el pipeline limpio y los resultados nuevos; corregir el paso 4 (`--datos limpio --features multipico`) y decir que el test ya se evaluó | ~30 min | — |
 | 10 | Presentación de 10–15 min (las dos fugas y la invariancia son el mensaje central) | ~2 h | — |
+| 11 | (Opcional) Inyección y recuperación: insertar tránsitos sintéticos de período y profundidad conocidos en estrellas sin planeta y medir con qué frecuencia el BLS recupera el período, y cuánto mejoraría el modelo si lo encontrara (techo del cuello de botella). Está en el trabajo futuro del informe | ~2 h | ~30 min |
 
-**Total restante aproximado:** ~5 min de cómputo (PC de la casa) + ~6,5 h de trabajo.
+**Total restante aproximado:** ~2,5 h de trabajo (README y presentación), más ~2,5 h si se hace la tarea 11.
 
 ## ➡ Cómo seguir en otro PC
 
@@ -260,7 +261,7 @@ de cada fold), la partición es la misma en todo, el umbral se elige en CV, la c
    Todas las features y resultados del limpio están versionados: no hace falta recalcular nada.
 2. La CV 5×5 de `cnn_final` y la evaluación única en test ya están hechas (`results/07_ablacion_limpio/`,
    `results/12_test_limpio/`). **El test no se vuelve a correr.**
-3. Seguir con la tabla "Por hacer" desde la tarea 7; se pueden repartir.
+3. Seguir con la tabla "Por hacer" desde la tarea 9; se pueden repartir.
 4. **Reglas de trabajo acordadas:** el estado (listas / en trabajo / por hacer) se lleva aquí, no en el chat; y el
    **roadmap para Noelia** se actualiza en cada avance. Es un doc de Claude Docs:
    https://claude.ai/artifact/EiuLMjr9m15yzkAv5N6A2B (secciones "En curso", "Hecho", "Falta", tabla de resultados
