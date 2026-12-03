@@ -3,7 +3,7 @@
 Se actualiza al terminar cada avance. Tiempos de cómputo medidos o estimados en el **PC de la casa (12 hilos)**;
 en el laptop multiplicar por ~4–8.
 
-Última actualización: 2026-12-03, revisión exhaustiva.
+Última actualización: 2026-12-03 (tarde), interpretabilidad en el limpio (tarea 5).
 
 ## ⚠ Hallazgo 2026-12-02: segunda fuga de información (bloques de 12 puntos)
 
@@ -150,7 +150,30 @@ bootstrap al 95% son enormes y **el test no distingue entre modelos**. No se cam
 - Contrastes con Holm sobre el limpio (`scripts/contrast_limpio.py`), CV 5×5 de `cnn_final`, ensamble final en 5×5
   y evaluación única en test: commit `d8ae398` (Paso 18), 2026-12-03.
 - Revisión exhaustiva del repo (2026-12-03, ver la sección siguiente): interpretabilidad compatible con la CNN
-  híbrida, detector del sesgo por campaña en el limpio, versiones fijadas en `requirements.txt` (sin commit).
+  híbrida, detector del sesgo por campaña en el limpio, versiones fijadas en `requirements.txt` (commit `35ec050`).
+- Interpretabilidad en el limpio (tarea 5, 2026-12-03, ver la sección siguiente): `scripts/interpret_cnn.py` (~8 min)
+  y notebook `12_interpretabilidad_limpio`, con figuras `results/12_*.png`.
+
+## 🔬 Interpretabilidad en el limpio (2026-12-03; notebook 12, `results/12_interpretabilidad/`)
+
+- **La CNN híbrida se apoya sobre todo en las features, pero la curva aporta.** En la CV 5×1, al permutar las 23
+  features el PR-AUC cae de 0,250 a 0,047, y al permutar la curva, a 0,151 (la curva suma ~0,10; sin ella la red
+  empeora en los 5 folds). En el test, el planeta 1 se encuentra gracias a la curva (puesto 4; con la curva plana, 30):
+  es el que el RF deja en el puesto 63, y explica por qué el ensamble mejora al RF.
+- **El Grad-CAM no se concentra en los tránsitos del BLS** (×1,0 en todos los grupos), igual que en el original.
+- **RF multipico:** importan `blsm_second_ratio` y `bls_power_ratio`; `fft_peak_freq`, la primera del original, da
+  −0,005. **Confirma que su importancia venía de la fuga.**
+- **Errores fuera de fold (5×5):** el ensamble detecta 10/37 (RF 8, CNN 7; al menos uno de los tres, 12). Los no
+  detectados tienen las mismas features que una estrella sin planeta típica (período ~16 d, 4 tránsitos, contraste
+  1,6): **el cuello de botella sigue siendo la búsqueda del período**. Los 16 falsos positivos se parecen a binarias
+  eclipsantes (período corto, muchas caídas, SNR alto). El test 372 sigue siendo el falso positivo más fuerte.
+- **Planeta del test que nadie encuentra (test 0):** el BLS se engancha al ruido (1,36 d, 48 "tránsitos" de 1σ). En la
+  curva cruda hay caídas aisladas de 1–2 puntos (~−120) que el promedio en bloques de 6 h diluye ~12 veces: **posible
+  costo de la corrección de la fuga** (los tránsitos de menos de una hora se pierden). Reportarlo como limitación.
+- Figura de la fuga de los bloques (`results/12_fuga_bloques.png`): en las estrellas con planeta, el 57 % de los puntos
+  en la posición 9 del bloque repiten el anterior (0,7 % en las demás), y en la posición 8 el salto es 1,6 veces el típico.
+- `interpret_cnn.py` reproduce las predicciones fuera de fold y los puntajes del test: se interpretan las mismas redes
+  que se evaluaron. El notebook 08 queda como el análisis del pipeline original (se le agregó una nota).
 
 ## 🔍 Revisión exhaustiva del repo (2026-12-03)
 
@@ -198,7 +221,7 @@ de cada fold), la partición es la misma en todo, el umbral se elige en CV, la c
 
 | Tarea | Avance | Tiempo restante |
 |---|---|---|
-| — | Nada corriendo. Siguiente: commit de la revisión (tarea 4) e interpretabilidad (tarea 5) | — |
+| — | Nada corriendo. Siguiente: notebooks 07/11 (tarea 6) | — |
 
 ## ⏳ Por hacer (sobre el pipeline limpio)
 
@@ -206,16 +229,16 @@ de cada fold), la partición es la misma en todo, el umbral se elige en CV, la c
 |---|---|---|---|
 | 1 | ✅ **Decidido el 2026-12-03, antes de mirar el test: el modelo principal es el ensamble por rankings CNN final + RF multipico.** La CNN y el RF se reportan también por separado | — | — |
 | 3 | ✅ Evaluación **única** en test, hecha el 2026-12-03 (`results/12_test_limpio/`). **No volver a correrla** | — | — |
-| 4 | Commit de la revisión (interpretabilidad híbrida, detector `lado_arriba`, `requirements.txt`) | ~5 min | — |
-| 5 | Interpretabilidad (notebook 08) con el limpio y la CNN final, más una sección sobre la fuga. `src/interpretability.py` ya acepta la híbrida; en el notebook cambiar `preprocess` a `PIPELINES["limpio"]["prep"]`, las features a `features_limpio_multipico_*`, `ABL` a `07_ablacion_limpio` y los parámetros del BLS. Revisar el planeta del test que ningún modelo encuentra | ~1 h | ~5 min |
+| 4 | ✅ Commit de la revisión (`35ec050`, 2026-12-03) | — | — |
+| 5 | ✅ Interpretabilidad en el limpio: `scripts/interpret_cnn.py` y notebook `12_interpretabilidad_limpio` (2026-12-03), commit "Paso 19" | — | — |
 | 6 | Notebook 07: conclusiones de las dos ablaciones, la fuga y la invariancia; notebook 11 para las mejoras nuevas (incluir la estimación sin los folds de selección) | ~1,5 h | — |
-| 6b | Figuras del limpio: la fuga de los bloques, la ablación del limpio, la invariancia a la grilla y la comparación final (CV y test) | ~1 h | — |
+| 6b | Figuras del limpio: la fuga de los bloques (✅ `results/12_fuga_bloques.png`), la ablación del limpio, la invariancia a la grilla y la comparación final (CV y test) | ~1 h | — |
 | 7 | Vista plegada en el limpio (notebook 10 y `compute_folded.py`), o justificar en el informe por qué no se repite | ~30 min | ~5 min |
 | 8 | Informe: sección de la fuga y de la invariancia, todas las tablas con el limpio y el original como contraste; completar `\pend{}`; explicar por qué cambian los números respecto del informe de avance (−20 si no) | ~3 h | ~1 min |
 | 9 | README con el pipeline limpio y los resultados nuevos; corregir el paso 4 (`--datos limpio --features multipico`) y decir que el test ya se evaluó | ~30 min | — |
 | 10 | Presentación de 10–15 min (las dos fugas y la invariancia son el mensaje central) | ~2 h | — |
 
-**Total restante aproximado:** ~10 min de cómputo (PC de la casa) + ~10 h de trabajo.
+**Total restante aproximado:** ~5 min de cómputo (PC de la casa) + ~9 h de trabajo.
 
 ## ➡ Cómo seguir en otro PC
 
@@ -223,7 +246,7 @@ de cada fold), la partición es la misma en todo, el umbral se elige en CV, la c
    Todas las features y resultados del limpio están versionados: no hace falta recalcular nada.
 2. La CV 5×5 de `cnn_final` y la evaluación única en test ya están hechas (`results/07_ablacion_limpio/`,
    `results/12_test_limpio/`). **El test no se vuelve a correr.**
-3. Seguir con la tabla "Por hacer" desde la tarea 5; se pueden repartir.
+3. Seguir con la tabla "Por hacer" desde la tarea 6; se pueden repartir.
 4. **Reglas de trabajo acordadas:** el estado (listas / en trabajo / por hacer) se lleva aquí, no en el chat; y el
    **roadmap para Noelia** se actualiza en cada avance. Es un doc de Claude Docs:
    https://claude.ai/artifact/EiuLMjr9m15yzkAv5N6A2B (secciones "En curso", "Hecho", "Falta", tabla de resultados

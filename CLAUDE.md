@@ -134,7 +134,9 @@ de la casa.
 | `scripts/evaluate_test.py` | Evaluación ÚNICA en test (exige `--ejecutar`, no sobrescribe): `--datos limpio --cnn cnn_final --features multipico` → `results/12_test_limpio/`. **Ya corrida el 2026-12-03: no repetir** |
 | `scripts/contrast_limpio.py` | Contrastes con Holm del limpio (→ `results/07_comparacion_limpio.csv`, `07_contrastes_limpio.csv`) y ensamble final en 5×5 (`results/07_ablacion_limpio/ensamble_final*`) |
 | `src/interpretability.py` | `saliency`, `grad_cam` (busca sola la última ReLU; desde el 2026-12-03 aceptan la CNN híbrida: las features van como últimas columnas de X y los mapas cubren solo la curva), `smooth`, `bls_transit_mask` (puntos dentro de los tránsitos del mejor BLS) y `attention_on_transits` (concentración del Grad-CAM en esos tránsitos; ×1 = sin preferencia) |
-| `notebooks/08_interpretabilidad.ipynb` | Grad-CAM contra tránsitos BLS en el test, importancia por permutación del RF, análisis de errores con las predicciones fuera de fold y prueba de sesgo por campaña. `CNN_NOMBRE`/`CNN_PARAMS` al inicio: cambiarlos a la mejor CNN de la ablación. La CNN entrenada se guarda en `results/08_<nombre>.pt` (ignorado por git) |
+| `scripts/interpret_cnn.py` | Interpretabilidad de `cnn_final` en el limpio: la reentrena en la CV 5×1 (reproduce el OOF exacto) para el Grad-CAM fuera de fold y la importancia por grupos (curva contra features permutadas), y con todo el entrenamiento (reproduce los puntajes del test) → `results/12_interpretabilidad/` (~8 min en el PC de la casa) |
+| `notebooks/12_interpretabilidad_limpio.ipynb` | Interpretabilidad y errores en el limpio (CNN final, RF multipico y ensamble), el planeta del test que nadie encuentra y las dos fugas. Figuras `results/12_*.png` |
+| `notebooks/08_interpretabilidad.ipynb` | (Pipeline original; se conserva por la primera fuga) Grad-CAM contra tránsitos BLS en el test, importancia por permutación del RF, análisis de errores con las predicciones fuera de fold y prueba de sesgo por campaña. `CNN_NOMBRE`/`CNN_PARAMS` al inicio: cambiarlos a la mejor CNN de la ablación. La CNN entrenada se guarda en `results/08_<nombre>.pt` (ignorado por git) |
 | `notebooks/07_ablacion.ipynb` | Lee `results/07_ablacion/` y genera `results/07_ablacion_resumen.csv` y `results/07_ablacion.png` |
 | `notebooks/09_modelos_ramo.ipynb` | M3 y M4: CV 5×5 de los modelos del ramo (→ `results/09_modelos/`), selección con lasso y contrastes con Holm sobre la ablación. Agrega sola las comparaciones de la CNN cuando estén sus resultados en `results/07_ablacion/` |
 | `notebooks/10_vista_plegada.ipynb` | M1: figura de las vistas y CV 5×5 de RF y red feedforward sobre vistas y 18 features + vistas (→ `results/10_plegado/`, `results/10_comparacion.csv`) |
@@ -189,8 +191,9 @@ README.
 - **El estado detallado y los pendientes con tiempos están en `pendientes.md`** (se actualiza en cada avance).
 - 2026-12-03: contrastes con Holm sobre el limpio (`scripts/contrast_limpio.py`), CV 5×5 de `cnn_final`, ensamble
   final en 5×5, **modelo principal = ensamble CNN final + RF multipico** (decidido antes del test) y **evaluación
-  única en test hecha** (`results/12_test_limpio/`; **no volver a correrla**). Lo siguiente es la interpretabilidad,
-  los notebooks, el informe, el README y la presentación.
+  única en test hecha** (`results/12_test_limpio/`; **no volver a correrla**).
+- 2026-12-03 (tarde): interpretabilidad en el limpio (`scripts/interpret_cnn.py`, notebook 12). Lo siguiente son los
+  notebooks 07/11, las figuras, el informe, el README y la presentación.
 
 # Hallazgos importantes
 
@@ -239,6 +242,14 @@ README.
   el lado de arriba de la curva (sin caídas) da AP 0,030 ± 0,034 en CV 5×5 y 0,010 en test (azar 0,007–0,009;
   original: 0,018 y 0,039). Queda una señal residual débil, muy por debajo de los modelos (~0,22), así que no hay
   una fuga relevante, aunque tampoco es exactamente cero.
+- **Interpretabilidad en el limpio (2026-12-03, notebook 12):** la CNN híbrida depende sobre todo de las features
+  (permutarlas: 0,250 → 0,047; permutar la curva: → 0,151, la curva suma ~0,10). El planeta 1 del test lo encuentra la
+  curva (el RF lo deja 63.º): por eso el ensamble mejora al RF. El Grad-CAM sigue sin concentrarse en los tránsitos
+  (×1,0). En el RF multipico importan `blsm_second_ratio` y `bls_power_ratio`; `fft_peak_freq` (la primera del original)
+  da ~0, lo que confirma que su importancia venía de la fuga. Fuera de fold, el ensamble detecta 10/37; los no
+  detectados son indistinguibles de una estrella sin planeta en las features (**cuello de botella: búsqueda del
+  período**). El planeta 0 del test (nadie lo encuentra) tiene caídas de 1–2 puntos que el promedio en bloques de 6 h
+  diluye ~12 veces: **posible costo de la corrección de la fuga**, reportarlo como limitación.
 - **Búsqueda del período con repetición exigida (features `blsm_`, variante `multipico`)**: el RF sube de 0,161 a
   0,217 en 5×5 (mejora en 19/25 folds; Wilcoxon p = 0,001; t corregido p = 0,18). En XGBoost no cambia. Las features
   de consistencia y la grilla geométrica no aportan; el ajuste anidado de hiperparámetros empeora (se descarta).
