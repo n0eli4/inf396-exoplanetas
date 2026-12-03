@@ -11,7 +11,11 @@ encima del azar, hay una fuga.
      período del artefacto queda dentro de un solo punto). Detecta cualquier rastro que quede en la grilla.
   3. pico_4cd: estrellas con el pico de la FFT a menos de 0,05 ciclos/día de 4 (armónico de los bloques de 6 h;
      no aplica al limpio, cuya frecuencia máxima es 2 ciclos/día).
-  4. cnn_desplazada (opcional, --cnn): entrena la CNN base en el fold 0 y la evalúa sobre la validación corrida
+  4. lado_arriba: Random Forest (CV 5x5 y test) sobre propiedades que no involucran caídas: percentiles 50-99 de
+     la curva preprocesada, variación punto a punto y autocorrelación de su lado de arriba, y fracción sobre 2σ. Un
+     tránsito solo baja el brillo: si esto separa las clases, queda alguna diferencia de origen (campaña) entre
+     ellas. Es la prueba del "sesgo por campaña" del notebook 08, repetida en cada versión de los datos.
+  5. cnn_desplazada (opcional, --cnn): entrena la CNN base en el fold 0 y la evalúa sobre la validación corrida
      1, 2 y 3 puntos. Una CNN que detecta tránsitos no debería cambiar; con la fuga, cae al azar.
 Escribe results/07_fugas.csv.
 
@@ -50,6 +54,15 @@ def fase_features(Z: np.ndarray, k: int = PERIODO) -> np.ndarray:
     return np.stack([d[:, r::k].mean(axis=1) for r in range(k)], axis=1) / total
 
 
+def lado_arriba(Z: np.ndarray) -> np.ndarray:
+    """Propiedades del lado de arriba de la curva (sin caídas): ver el detector 4 del docstring."""
+    U = np.maximum(Z, 0)
+    q = np.percentile(Z, [50, 60, 70, 80, 90, 95, 99], axis=1).T
+    d = np.diff(U, axis=1)
+    lag1 = np.array([np.corrcoef(u[:-1], u[1:])[0, 1] if u.std() > 0 else 0.0 for u in U])
+    return np.c_[q, np.abs(d).mean(axis=1), d.std(axis=1), lag1, (Z > 2).mean(axis=1)]
+
+
 def rf():
     return RandomForestClassifier(300, min_samples_leaf=3, class_weight="balanced_subsample", n_jobs=-1, random_state=0)
 
@@ -83,6 +96,12 @@ def main():
         fila["fase_cv"] = folds["pr_auc"].mean()
         fila["fase_test"] = average_precision_score(y_te, rf().fit(P_tr, y_tr).predict_proba(P_te)[:, 1])
 
+        A_tr, A_te = lado_arriba(Z_tr), lado_arriba(Z_te)
+        folds, _ = repeated_cv(rf, A_tr, y_tr, n_repeats=5)
+        fila["lado_arriba_cv"] = folds["pr_auc"].mean()
+        fila["lado_arriba_cv_std"] = folds["pr_auc"].std()
+        fila["lado_arriba_test"] = average_precision_score(y_te, rf().fit(A_tr, y_tr).predict_proba(A_te)[:, 1])
+
         if datos not in ("limpio",):
             pico = np.abs(fft_features(Z_tr)["fft_peak_freq"].to_numpy() - 4.0) < 0.05
             fila["pico_4cd_planetas"] = int(pico[y_tr == 1].sum())
@@ -100,9 +119,12 @@ def main():
         filas.append(fila)
         print("  ".join(f"{k}={v:.3f}" if isinstance(v, float) else f"{k}={v}" for k, v in fila.items()), flush=True)
     out = ROOT / "results" / "07_fugas.csv"
-    previas = pd.read_csv(out) if out.exists() else pd.DataFrame(columns=["datos"])
-    nuevas = pd.DataFrame(filas)
-    pd.concat([previas[~previas["datos"].isin(nuevas["datos"])], nuevas], ignore_index=True).to_csv(out, index=False)
+    nuevas = pd.DataFrame(filas).set_index("datos")
+    if out.exists():   # conserva las columnas ya calculadas que esta corrida no recalcula (por ejemplo, sin --cnn)
+        previas = pd.read_csv(out).set_index("datos")
+        nuevas = nuevas.combine_first(previas).reindex(columns=[*previas.columns, *nuevas.columns.difference(previas.columns)])
+        nuevas = nuevas.reindex([*previas.index, *nuevas.index.difference(previas.index)])
+    nuevas.reset_index().to_csv(out, index=False)
 
 
 if __name__ == "__main__":

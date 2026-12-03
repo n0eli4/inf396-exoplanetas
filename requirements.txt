@@ -1,9 +1,11 @@
-numpy
-pandas
-scipy
-scikit-learn
-xgboost
-astropy
-matplotlib
-torch
-jupyter
+# Versiones con que se calcularon los resultados del pipeline limpio (PC de la casa, Python 3.13, 2026-12-03).
+# Con otras versiones los números pueden cambiar levemente (por ejemplo, XGBoost pasó de 0,374 a 0,377 entre versiones).
+numpy==2.5.4
+pandas==3.0.6
+scipy==1.18.1
+scikit-learn==1.9.1
+xgboost==3.4.1
+astropy==8.0.2
+matplotlib==3.11.2
+torch==2.14.1
+jupyter==1.1.1

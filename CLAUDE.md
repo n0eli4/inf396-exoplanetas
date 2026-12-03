@@ -129,11 +129,11 @@ de la casa.
 | `src/features.py` | además: `log_periods`, features de consistencia (`consistency=True`, prefijo `cons_`) y de búsqueda del período con repetición exigida (`multi=True`, prefijo `blsm_`) |
 | `scripts/compute_features.py` | `--datos original\|limpio`, `--variante base\|sin_detrend\|sin_recorte\|ventana_301\|cadencia_15\|cadencia_60\|periodos_15\|grilla_log\|consistencia\|multipico\|completo\|todas`. Escribe `results/features_[limpio_]<variante>_{train,test}.csv` |
 | `scripts/run_ablation.py` | `--datos original\|limpio`, `--grupo clasicos\|cnn\|todos`, `--solo <nombres>`, `--repeats-cnn N`. Guarda `results/07_ablacion[_limpio]/<nombre>.csv` y `<nombre>_oof.npy`; se salta lo que ya existe. Configuraciones del limpio en `CNN_CONFIGS_LIMPIO` (incluye `cnn_final`) |
-| `scripts/check_leaks.py` | Detectores de fuga (repetidos, fase, pico en 4 c/d, CNN desplazada) por versión de los datos → `results/07_fugas.csv` |
+| `scripts/check_leaks.py` | Detectores de fuga (repetidos, fase, pico en 4 c/d, lado de arriba de la curva = sesgo por campaña, CNN desplazada) por versión de los datos; conserva las columnas que no recalcula → `results/07_fugas.csv` |
 | `scripts/check_grid_invariance.py` | PR-AUC de la CNN con la validación corrida 0..S−1 puntos y con TTA, 7 configuraciones → `results/07_invariancia/` |
 | `scripts/evaluate_test.py` | Evaluación ÚNICA en test (exige `--ejecutar`, no sobrescribe): `--datos limpio --cnn cnn_final --features multipico` → `results/12_test_limpio/`. **Ya corrida el 2026-12-03: no repetir** |
 | `scripts/contrast_limpio.py` | Contrastes con Holm del limpio (→ `results/07_comparacion_limpio.csv`, `07_contrastes_limpio.csv`) y ensamble final en 5×5 (`results/07_ablacion_limpio/ensamble_final*`) |
-| `src/interpretability.py` | `saliency`, `grad_cam` (ReLU del último bloque conv), `smooth`, `bls_transit_mask` (puntos dentro de los tránsitos del mejor BLS) y `attention_on_transits` (concentración del Grad-CAM en esos tránsitos; ×1 = sin preferencia) |
+| `src/interpretability.py` | `saliency`, `grad_cam` (busca sola la última ReLU; desde el 2026-12-03 aceptan la CNN híbrida: las features van como últimas columnas de X y los mapas cubren solo la curva), `smooth`, `bls_transit_mask` (puntos dentro de los tránsitos del mejor BLS) y `attention_on_transits` (concentración del Grad-CAM en esos tránsitos; ×1 = sin preferencia) |
 | `notebooks/08_interpretabilidad.ipynb` | Grad-CAM contra tránsitos BLS en el test, importancia por permutación del RF, análisis de errores con las predicciones fuera de fold y prueba de sesgo por campaña. `CNN_NOMBRE`/`CNN_PARAMS` al inicio: cambiarlos a la mejor CNN de la ablación. La CNN entrenada se guarda en `results/08_<nombre>.pt` (ignorado por git) |
 | `notebooks/07_ablacion.ipynb` | Lee `results/07_ablacion/` y genera `results/07_ablacion_resumen.csv` y `results/07_ablacion.png` |
 | `notebooks/09_modelos_ramo.ipynb` | M3 y M4: CV 5×5 de los modelos del ramo (→ `results/09_modelos/`), selección con lasso y contrastes con Holm sobre la ablación. Agrega sola las comparaciones de la CNN cuando estén sus resultados en `results/07_ablacion/` |
@@ -230,6 +230,15 @@ README.
   [0,04; 0,83]. Con 5 planetas, **el test no distingue entre modelos** y no cambia la elección. El ensamble detecta
   2/5 con precisión 0,40 (umbral de la CV). Puestos de los planetas en el ensamble: 1, 3, 22, 38 y 211; un mismo
   planeta queda en el puesto ~170–240 para todos los modelos. En el pipeline original (con fuga) el test daba RF 0,58.
+- **Revisión del 2026-12-03 (sesgo de selección).** La CNN final se eligió mirando los 5 primeros folds, que también
+  están en su 5×5. **En los 20 folds restantes (repeticiones 1–4) la CNN final y el RF multipico empatan** (0,235
+  contra 0,232; +0,003, p = 0,95): toda la ventaja de la CNN venía de los folds de selección. El ensamble mantiene
+  su ventaja también ahí (0,273; +0,041 sobre el RF, Wilcoxon p = 0,021, t corregido p = 0,35), lo que respalda
+  elegirlo como principal. Reportar en el informe la estimación sin los folds de selección.
+- **Sesgo por campaña en el limpio (detector `lado_arriba` de `scripts/check_leaks.py`, 2026-12-03):** un RF sobre
+  el lado de arriba de la curva (sin caídas) da AP 0,030 ± 0,034 en CV 5×5 y 0,010 en test (azar 0,007–0,009;
+  original: 0,018 y 0,039). Queda una señal residual débil, muy por debajo de los modelos (~0,22), así que no hay
+  una fuga relevante, aunque tampoco es exactamente cero.
 - **Búsqueda del período con repetición exigida (features `blsm_`, variante `multipico`)**: el RF sube de 0,161 a
   0,217 en 5×5 (mejora en 19/25 folds; Wilcoxon p = 0,001; t corregido p = 0,18). En XGBoost no cambia. Las features
   de consistencia y la grilla geométrica no aportan; el ajuste anidado de hiperparámetros empeora (se descarta).
@@ -357,8 +366,9 @@ cuando estén los resultados de la CNN.**
   Shallue y Vanderburg (2018), ya citado. Ataca las dos debilidades encontradas: la CNN no ve la
   repetición, y la repetición es justo lo que la vista plegada hace explícito. Tiempo: ~2–3 h más
   ~10 min de BLS.
-- **M2. Features para descartar binarias eclipsantes (extracción de características). PENDIENTE,
-  opcional.** Comparar
+- **M2. Features para descartar binarias eclipsantes (extracción de características). HECHA el 2026-12-02**
+  como las 7 features de consistencia (`cons_`, par/impar, secundario, una sola caída…; no aportan: +0,00) y la
+  búsqueda del período con repetición exigida (`blsm_`, segundo pico del BLS; sí aporta al RF). Plan original: Comparar
   la profundidad de los tránsitos pares contra los impares (en una binaria difieren), buscar un
   eclipse secundario a fase 0,5, medir la variación de profundidad entre tránsitos individuales y
   sacar el segundo y tercer mejor período del BLS. Ataca los falsos positivos (por ejemplo, el
@@ -371,7 +381,7 @@ cuando estén los resultados de la CNN.**
   pareadas por fold: prueba de Wilcoxon de rangos con signo y t-test corregido para CV repetida
   (Nadeau y Bengio, 2003), que corrige la dependencia entre folds que comparten datos de
   entrenamiento. Reemplaza el "está dentro del ruido" dicho a ojo por un p-valor. Tiempo: ~30 min.
-- **M5. Ensamble CNN + RF. PENDIENTE** (necesita los OOF de la CNN). Promediar los rankings: cometen errores distintos (la CNN tiene más
+- **M5. Ensamble CNN + RF. HECHA el 2026-12-03** (`ensamble_final`, 0,259 en 5×5; es el modelo principal). Promediar los rankings: cometen errores distintos (la CNN tiene más
   recall; el RF, más precisión). Tiempo: ~20 min con los OOF de la CNN.
 - **Trabajo futuro (solo mencionar en el informe):** procesos gaussianos para modelar la
   variabilidad estelar antes de buscar tránsitos (se usan en astronomía, unidad 5).

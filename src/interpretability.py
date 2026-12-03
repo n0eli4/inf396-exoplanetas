@@ -4,7 +4,16 @@ import torch
 from astropy.timeseries import BoxLeastSquares
 
 from src.features import CADENCE_MIN, DURATIONS, PERIODS, _time_axis
-from src.models_cnn import _to_tensor
+
+
+def _inputs(clf, X: np.ndarray):
+    """Entradas de la red: (curva como tensor, features tabulares o None), igual que en CNNClassifier.predict_proba.
+
+    En una CNN híbrida (clf.n_tab > 0) las últimas n_tab columnas de X son las features; los mapas se calculan solo
+    sobre la curva y tienen su largo. Se usa la curva sin desplazar: con tta_shifts la predicción promedia varios
+    desplazamientos, y los mapas muestran el de desplazamiento 0.
+    """
+    return clf._split(np.atleast_2d(X))
 
 
 def saliency(clf, X: np.ndarray) -> np.ndarray:
@@ -14,29 +23,33 @@ def saliency(clf, X: np.ndarray) -> np.ndarray:
     por eso conviene suavizarlo (ver smooth) antes de graficarlo.
     """
     net = clf.net_.eval()
-    x = _to_tensor(X).requires_grad_(True)
-    net(x).sum().backward()                      # cada curva solo influye en su propio logit
+    x, tab = _inputs(clf, X)
+    x.requires_grad_(True)
+    net(x, tab).sum().backward()                 # cada curva solo influye en su propio logit
     return x.grad.abs().squeeze(1).numpy()
 
 
-def grad_cam(clf, X: np.ndarray, layer: int = -2) -> np.ndarray:
+def grad_cam(clf, X: np.ndarray, layer: int | None = None) -> np.ndarray:
     """Grad-CAM 1D sobre una capa de clf.net_.features (por defecto la ReLU del último bloque, antes del pooling).
 
     Pondera cada filtro de esa capa por el gradiente medio del logit respecto de su activación, suma los filtros
     y aplica ReLU: quedan las zonas de la curva que empujan la predicción hacia "con planeta". Se interpola al
-    largo de la curva original y se normaliza a [0, 1] por curva.
+    largo de la curva original y se normaliza a [0, 1] por curva. layer=None busca la última ReLU, que es la capa
+    -2 en la arquitectura base y la -3 en las que suavizan antes del pooling (antialias).
     """
+    if layer is None:
+        layer = max(i for i, m in enumerate(clf.net_.features) if isinstance(m, torch.nn.ReLU))
     net = clf.net_.eval()
     store = {}
     handle = net.features[layer].register_forward_hook(lambda m, i, o: store.update(act=o))
-    x = _to_tensor(X)
-    logits = net(x)
+    x, tab = _inputs(clf, X)
+    logits = net(x, tab)
     act = store["act"]
     grads = torch.autograd.grad(logits.sum(), act)[0]
     handle.remove()
     weights = grads.mean(dim=2, keepdim=True)                    # (n, canales, 1)
     cam = torch.relu((weights * act).sum(dim=1)).detach().numpy()  # (n, largo reducido)
-    length = X.shape[1]
+    length = x.shape[2]
     pos = np.linspace(0, cam.shape[1] - 1, length)
     cam = np.stack([np.interp(pos, np.arange(cam.shape[1]), c) for c in cam])
     return cam / np.maximum(cam.max(axis=1, keepdims=True), 1e-12)

@@ -3,7 +3,7 @@
 Se actualiza al terminar cada avance. Tiempos de cómputo medidos o estimados en el **PC de la casa (12 hilos)**;
 en el laptop multiplicar por ~4–8.
 
-Última actualización: 2026-12-03, 03:05.
+Última actualización: 2026-12-03, revisión exhaustiva.
 
 ## ⚠ Hallazgo 2026-12-02: segunda fuga de información (bloques de 12 puntos)
 
@@ -111,11 +111,11 @@ bootstrap al 95% son enormes y **el test no distingue entre modelos**. No se cam
   - Contra el RF base (18 features): CNN final +0,077 y ensamble +0,098, ambos con Wilcoxon p < 0,001 pero sin
     significancia con el t corregido + Holm.
 - **Contrastes con Holm sobre el limpio (`scripts/contrast_limpio.py` → `results/07_comparacion_limpio.csv` y
-  `results/07_contrastes_limpio.csv`; 47 comparaciones, mismo formato que el notebook 09).**
+  `results/07_contrastes_limpio.csv`; 50 comparaciones con las de la CNN final y el ensamble, mismo formato que el notebook 09).**
   - Con el t-test corregido + Holm, **ninguna diferencia es significativa**, igual que en el original. Sin ajustar,
     la CNN final contra el RF base da p = 0,027 y contra `cnn_base` p = 0,06.
   - Con Wilcoxon + Holm son significativas solo tres, y las tres **empeoran**: cadencia de 15 min (RF y XGBoost) y
-    quitar el detrending en XGBoost. El RF multipico queda justo en el borde (p Holm 0,057).
+    quitar el detrending en XGBoost. El RF multipico queda justo en el borde (p Holm 0,061).
   - **Con 5 folds, Wilcoxon no puede bajar de p = 0,0625**: ninguna comparación de CNN en 5×1 puede salir
     significativa con esa prueba. Otra razón para la CV 5×5 de la CNN final.
   - En el limpio, el detrending pesa menos en el RF (Δ −0,05, no significativo) que en el original (−0,23); la
@@ -147,15 +147,58 @@ bootstrap al 95% son enormes y **el test no distingue entre modelos**. No se cam
 - `evaluate_test.py --features` (para usar el RF/XGB con `multipico`).
 - Roadmap para Noelia (Claude Docs, ver "Cómo seguir en otro PC").
 - Commit "Paso 17" con todo lo anterior y push (2026-12-02, 23:30).
-- Contrastes con Holm sobre el limpio (`scripts/contrast_limpio.py`), 2026-12-03 (sin commit).
-- CV 5×5 de `cnn_final` (2026-12-03, 02:50) y ensamble final en 5×5 (`ensamble_final.csv`/`_oof.npy`), con sus
-  contrastes en 25 folds (sin commit).
+- Contrastes con Holm sobre el limpio (`scripts/contrast_limpio.py`), CV 5×5 de `cnn_final`, ensamble final en 5×5
+  y evaluación única en test: commit `d8ae398` (Paso 18), 2026-12-03.
+- Revisión exhaustiva del repo (2026-12-03, ver la sección siguiente): interpretabilidad compatible con la CNN
+  híbrida, detector del sesgo por campaña en el limpio, versiones fijadas en `requirements.txt` (sin commit).
+
+## 🔍 Revisión exhaustiva del repo (2026-12-03)
+
+Se revisó todo `src/`, `scripts/`, el README, los notebooks, el informe de avance (lo prometido) y el borrador del
+informe final. **No se encontraron errores que cambien resultados**: no hay fuga entre folds (preprocesamiento y
+features son por estrella; el escalado de las features de la CNN híbrida y de los modelos del ramo se ajusta dentro
+de cada fold), la partición es la misma en todo, el umbral se elige en CV, la corrección de Nadeau y Bengio usa
+1/n + 1/(k−1) y el test se tocó una sola vez. Hallazgos:
+
+- **Sesgo de selección de la CNN final (importante para el informe).** Se eligió mirando los 5 primeros folds, que
+  también están en su 5×5. En los **20 folds restantes**, CNN final 0,235 y RF multipico 0,232: **empatan** (+0,003,
+  p = 0,95). Toda la ventaja de la CNN venía de los folds de selección. El **ensamble** mantiene su ventaja también
+  ahí: 0,273, +0,041 sobre el RF (Wilcoxon p = 0,021; t corregido p = 0,35), lo que respalda elegirlo como principal.
+  Las features `blsm_` también se diseñaron después del análisis de errores sobre el mismo entrenamiento: decirlo.
+- **Sesgo por campaña en el limpio (no estaba medido).** Nuevo detector `lado_arriba` en `scripts/check_leaks.py`
+  (RF sobre el lado de arriba de la curva, que no contiene tránsitos): AP 0,030 ± 0,034 en CV 5×5 y 0,010 en test
+  (azar 0,007–0,009; en el original 0,018 y 0,039). Señal residual débil, muy por debajo de los modelos (~0,22): no
+  es una fuga relevante, pero no es exactamente cero y hay que mencionarlo.
+- **La interpretabilidad no funcionaba con la CNN final** (corregido): `saliency` y `grad_cam` no pasaban las
+  features tabulares de la híbrida, y Grad-CAM usaba la capa −2, que en la arquitectura con suavizado ya no es la
+  ReLU. Ahora aceptan la híbrida y buscan la última ReLU solos (con la CNN base dan lo mismo que antes). Al usar
+  `bls_transit_mask` en el limpio hay que pasarle la cadencia, los períodos y las duraciones de `PIPELINES["limpio"]`.
+- **Ningún notebook usa el pipeline limpio**: todo el limpio está en scripts y CSV. Los notebooks 07–10 muestran el
+  original (con la fuga); sus conclusiones hay que leerlas como históricas.
+- **Faltan figuras del limpio** para el informe y la presentación: la fuga de los bloques (una curva con planeta,
+  con los saltos y repetidos marcados), la ablación del limpio, la invariancia a la grilla y la comparación final.
+- **README desactualizado:** describe solo el pipeline original (resultados de 0,39, sin la segunda fuga) y su paso 4
+  usa `evaluate_test.py --cnn cnn_final --ejecutar` sin `--datos limpio`.
+- **Borrador del informe** (`report/final/`): 30 marcas `\pend{}` y todos los números son del original. Además
+  promete en el informe de avance Grad-CAM/saliencia, sensibilidad a la cadencia, ajuste anidado, umbral en CV y
+  features de consistencia: todo está hecho, salvo la interpretabilidad en el limpio.
+- **Detalles menores:**
+  - En `ensamble_final.csv` (y en los CSV por fold de las CNN), recall, precisión y F1 están calculados con umbral
+    0,5. Para el ensamble eso no tiene sentido (es un ranking: marca la mitad de las estrellas). Usar siempre los de
+    `07_comparacion_limpio.csv`, que usan el umbral elegido en CV.
+  - La CNN del test se entrenó con una sola semilla (0); su resultado en test incluye esa variabilidad.
+  - `requirements.txt` no fijaba versiones (XGBoost ya había cambiado de 0,374 a 0,377): ahora fija las de este PC.
+    El laptop tenía torch 2.15 y xgboost 3.2.
+  - El PDF del curso (`INF396 - Proyectos 2026.pdf`) quedó excluido de git en `.git/info/exclude`.
+  - El docstring de `fill_repeats` decía "cada 24 puntos"; los repetidos están cada 12 (casi todos en la posición 9
+    módulo 12, el segundo punto de cada bloque). Corregido. El detector de fase usa período 24, que como es múltiplo
+    de 12 los captura igual.
 
 ## 🔄 En trabajo
 
 | Tarea | Avance | Tiempo restante |
 |---|---|---|
-| — | Nada corriendo. Siguiente: interpretabilidad (tarea 5) | — |
+| — | Nada corriendo. Siguiente: commit de la revisión (tarea 4) e interpretabilidad (tarea 5) | — |
 
 ## ⏳ Por hacer (sobre el pipeline limpio)
 
@@ -163,14 +206,16 @@ bootstrap al 95% son enormes y **el test no distingue entre modelos**. No se cam
 |---|---|---|---|
 | 1 | ✅ **Decidido el 2026-12-03, antes de mirar el test: el modelo principal es el ensamble por rankings CNN final + RF multipico.** La CNN y el RF se reportan también por separado | — | — |
 | 3 | ✅ Evaluación **única** en test, hecha el 2026-12-03 (`results/12_test_limpio/`). **No volver a correrla** | — | — |
-| 5 | Interpretabilidad (notebook 08) con el limpio y la CNN final, más una sección sobre la fuga | ~1 h | ~5 min |
-| 6 | Notebook 07: conclusiones de las dos ablaciones, la fuga y la invariancia; notebook 11 para las mejoras nuevas | ~1,5 h | — |
+| 4 | Commit de la revisión (interpretabilidad híbrida, detector `lado_arriba`, `requirements.txt`) | ~5 min | — |
+| 5 | Interpretabilidad (notebook 08) con el limpio y la CNN final, más una sección sobre la fuga. `src/interpretability.py` ya acepta la híbrida; en el notebook cambiar `preprocess` a `PIPELINES["limpio"]["prep"]`, las features a `features_limpio_multipico_*`, `ABL` a `07_ablacion_limpio` y los parámetros del BLS. Revisar el planeta del test que ningún modelo encuentra | ~1 h | ~5 min |
+| 6 | Notebook 07: conclusiones de las dos ablaciones, la fuga y la invariancia; notebook 11 para las mejoras nuevas (incluir la estimación sin los folds de selección) | ~1,5 h | — |
+| 6b | Figuras del limpio: la fuga de los bloques, la ablación del limpio, la invariancia a la grilla y la comparación final (CV y test) | ~1 h | — |
 | 7 | Vista plegada en el limpio (notebook 10 y `compute_folded.py`), o justificar en el informe por qué no se repite | ~30 min | ~5 min |
 | 8 | Informe: sección de la fuga y de la invariancia, todas las tablas con el limpio y el original como contraste; completar `\pend{}`; explicar por qué cambian los números respecto del informe de avance (−20 si no) | ~3 h | ~1 min |
-| 9 | README con el pipeline limpio y los resultados nuevos | ~30 min | — |
+| 9 | README con el pipeline limpio y los resultados nuevos; corregir el paso 4 (`--datos limpio --features multipico`) y decir que el test ya se evaluó | ~30 min | — |
 | 10 | Presentación de 10–15 min (las dos fugas y la invariancia son el mensaje central) | ~2 h | — |
 
-**Total restante aproximado:** ~10 min de cómputo (PC de la casa) + ~9 h de trabajo.
+**Total restante aproximado:** ~10 min de cómputo (PC de la casa) + ~10 h de trabajo.
 
 ## ➡ Cómo seguir en otro PC
 

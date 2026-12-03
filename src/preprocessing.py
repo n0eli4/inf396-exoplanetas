@@ -7,7 +7,7 @@ def fill_repeats(X: np.ndarray, seed: int = 0) -> np.ndarray:
     """Reemplaza los valores crudos repetidos (x[i] == x[i-1]) por interpolación lineal más ruido.
 
     Corrige una fuga de información del dataset: en las estrellas con planeta (agregadas desde otras campañas)
-    hay valores consecutivos idénticos cada 24 puntos, en posiciones fijas, probablemente por cómo se procesaron
+    hay valores consecutivos idénticos cada 12 puntos, en posiciones fijas, probablemente por cómo se procesaron
     esos datos. La fracción de repetidos por sí sola separa las clases (AP 0,96 en train y 1,0 en test), la CNN
     aprende a reconocer el patrón y la FFT lo ve como un pico en 4 ciclos/día (ver notebook 07).
 
