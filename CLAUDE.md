@@ -137,7 +137,8 @@ de la casa.
 | `scripts/interpret_cnn.py` | Interpretabilidad de `cnn_final` en el limpio: la reentrena en la CV 5×1 (reproduce el OOF exacto) para el Grad-CAM fuera de fold y la importancia por grupos (curva contra features permutadas), y con todo el entrenamiento (reproduce los puntajes del test) → `results/12_interpretabilidad/` (~8 min en el PC de la casa) |
 | `notebooks/12_interpretabilidad_limpio.ipynb` | Interpretabilidad y errores en el limpio (CNN final, RF multipico y ensamble), el planeta del test que nadie encuentra y las dos fugas. Figuras `results/12_*.png` |
 | `notebooks/08_interpretabilidad.ipynb` | (Pipeline original; se conserva por la primera fuga) Grad-CAM contra tránsitos BLS en el test, importancia por permutación del RF, análisis de errores con las predicciones fuera de fold y prueba de sesgo por campaña. `CNN_NOMBRE`/`CNN_PARAMS` al inicio: cambiarlos a la mejor CNN de la ablación. La CNN entrenada se guarda en `results/08_<nombre>.pt` (ignorado por git) |
-| `notebooks/07_ablacion.ipynb` | Lee `results/07_ablacion/` y genera `results/07_ablacion_resumen.csv` y `results/07_ablacion.png` |
+| `notebooks/07_ablacion.ipynb` | Las dos ablaciones: lee `results/07_ablacion/` y `07_ablacion_limpio/` y genera `results/07_ablacion[_limpio]_resumen.csv` y `results/07_ablacion[_limpio].png`, más la tabla de qué conclusiones sobreviven a la fuga. Se reescribe con un script auxiliar que no está en el repo: editar el `.ipynb` directamente |
+| `notebooks/11_mejoras_limpio.ipynb` | Mejoras del limpio y modelo final: features nuevas, invariancia a la grilla (`results/11_invariancia.png`), CNN híbrida, CV 5×5 y ensamble, estimación sin los folds de selección y test único (`results/11_comparacion_final.png`). Solo lee resultados |
 | `notebooks/09_modelos_ramo.ipynb` | M3 y M4: CV 5×5 de los modelos del ramo (→ `results/09_modelos/`), selección con lasso y contrastes con Holm sobre la ablación. Agrega sola las comparaciones de la CNN cuando estén sus resultados en `results/07_ablacion/` |
 | `notebooks/10_vista_plegada.ipynb` | M1: figura de las vistas y CV 5×5 de RF y red feedforward sobre vistas y 18 features + vistas (→ `results/10_plegado/`, `results/10_comparacion.csv`) |
 
@@ -192,8 +193,9 @@ README.
 - 2026-12-03: contrastes con Holm sobre el limpio (`scripts/contrast_limpio.py`), CV 5×5 de `cnn_final`, ensamble
   final en 5×5, **modelo principal = ensamble CNN final + RF multipico** (decidido antes del test) y **evaluación
   única en test hecha** (`results/12_test_limpio/`; **no volver a correrla**).
-- 2026-12-03 (tarde): interpretabilidad en el limpio (`scripts/interpret_cnn.py`, notebook 12). Lo siguiente son los
-  notebooks 07/11, las figuras, el informe, el README y la presentación.
+- 2026-12-03 (tarde): interpretabilidad en el limpio (`scripts/interpret_cnn.py`, notebook 12, commit `63e8b91`) y
+  notebooks 07 (las dos ablaciones) y 11 (mejoras y modelo final), con las figuras del limpio. Lo siguiente es la vista
+  plegada en el limpio (o justificar no repetirla), el informe, el README y la presentación.
 
 # Hallazgos importantes
 
@@ -250,6 +252,9 @@ README.
   detectados son indistinguibles de una estrella sin planeta en las features (**cuello de botella: búsqueda del
   período**). El planeta 0 del test (nadie lo encuentra) tiene caídas de 1–2 puntos que el promedio en bloques de 6 h
   diluye ~12 veces: **posible costo de la corrección de la fuga**, reportarlo como limitación.
+- **Qué sobrevive a la fuga (notebook 07, sección 3):** el detrending como decisión principal, la poca importancia del
+  peso de clase y la sensibilidad a la cadencia (en el limpio, 30 min es la mejor: 15 y 60 empeoran). No sobreviven la
+  mejora con 60 min o períodos hasta 15 d, la importancia del recorte y la ventana larga, ni la ablación de la CNN original.
 - **Búsqueda del período con repetición exigida (features `blsm_`, variante `multipico`)**: el RF sube de 0,161 a
   0,217 en 5×5 (mejora en 19/25 folds; Wilcoxon p = 0,001; t corregido p = 0,18). En XGBoost no cambia. Las features
   de consistencia y la grilla geométrica no aportan; el ajuste anidado de hiperparámetros empeora (se descarta).

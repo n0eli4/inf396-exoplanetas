@@ -3,7 +3,7 @@
 Se actualiza al terminar cada avance. Tiempos de cómputo medidos o estimados en el **PC de la casa (12 hilos)**;
 en el laptop multiplicar por ~4–8.
 
-Última actualización: 2026-12-03 (tarde), interpretabilidad en el limpio (tarea 5).
+Última actualización: 2026-12-03 (tarde), notebooks 07 y 11 y figuras del limpio (tareas 6 y 6b).
 
 ## ⚠ Hallazgo 2026-12-02: segunda fuga de información (bloques de 12 puntos)
 
@@ -154,6 +154,20 @@ bootstrap al 95% son enormes y **el test no distingue entre modelos**. No se cam
 - Interpretabilidad en el limpio (tarea 5, 2026-12-03, ver la sección siguiente): `scripts/interpret_cnn.py` (~8 min)
   y notebook `12_interpretabilidad_limpio`, con figuras `results/12_*.png`.
 
+## 📓 Notebooks 07 y 11 (2026-12-03)
+
+- **Notebook 07** (`07_ablacion`): las dos ablaciones (original y limpio), con tablas
+  (`results/07_ablacion_resumen.csv`, `results/07_ablacion_limpio_resumen.csv`), figuras (`results/07_ablacion.png`,
+  `results/07_ablacion_limpio.png`), una tabla de qué conclusiones sobreviven a la fuga y las conclusiones de la CNN.
+  **Sobreviven:** el detrending como decisión principal, la poca importancia del peso de clase y la sensibilidad a la
+  cadencia (pero ahora 30 min es la mejor: 15 y 60 min empeoran). **No sobreviven:** la mejora con 60 min o períodos
+  hasta 15 d, la importancia del recorte y de la ventana larga, y toda la ablación de la CNN original (aprovechaba la
+  fuga). En el limpio, la CNN sola es débil (0,085) y nada la mueve salvo quitar el detrending (−0,053, 0/5).
+- **Notebook 11** (`11_mejoras_limpio`, nuevo): features nuevas (solo `multipico` ayuda, y solo al RF; el ajuste
+  anidado empeora), invariancia a la grilla (figura `results/11_invariancia.png`), CNN híbrida y elección de la CNN
+  final, CV 5×5 y ensamble, **estimación sin los folds de selección** (repeticiones 1–4: ensamble 0,273, CNN 0,235, RF
+  0,232) y el test único (figura `results/11_comparacion_final.png`, CV y test juntos).
+
 ## 🔬 Interpretabilidad en el limpio (2026-12-03; notebook 12, `results/12_interpretabilidad/`)
 
 - **La CNN híbrida se apoya sobre todo en las features, pero la curva aporta.** En la CV 5×1, al permutar las 23
@@ -221,7 +235,7 @@ de cada fold), la partición es la misma en todo, el umbral se elige en CV, la c
 
 | Tarea | Avance | Tiempo restante |
 |---|---|---|
-| — | Nada corriendo. Siguiente: notebooks 07/11 (tarea 6) | — |
+| — | Nada corriendo. Siguiente: vista plegada en el limpio o su justificación (tarea 7) y el informe (tarea 8) | — |
 
 ## ⏳ Por hacer (sobre el pipeline limpio)
 
@@ -231,14 +245,14 @@ de cada fold), la partición es la misma en todo, el umbral se elige en CV, la c
 | 3 | ✅ Evaluación **única** en test, hecha el 2026-12-03 (`results/12_test_limpio/`). **No volver a correrla** | — | — |
 | 4 | ✅ Commit de la revisión (`35ec050`, 2026-12-03) | — | — |
 | 5 | ✅ Interpretabilidad en el limpio: `scripts/interpret_cnn.py` y notebook `12_interpretabilidad_limpio` (2026-12-03), commit "Paso 19" | — | — |
-| 6 | Notebook 07: conclusiones de las dos ablaciones, la fuga y la invariancia; notebook 11 para las mejoras nuevas (incluir la estimación sin los folds de selección) | ~1,5 h | — |
-| 6b | Figuras del limpio: la fuga de los bloques (✅ `results/12_fuga_bloques.png`), la ablación del limpio, la invariancia a la grilla y la comparación final (CV y test) | ~1 h | — |
+| 6 | ✅ Notebook 07 con las dos ablaciones y notebook 11 con las mejoras, el modelo final, la estimación sin los folds de selección y el test (2026-12-03), commit "Paso 20" | — | — |
+| 6b | ✅ Figuras del limpio: `results/12_fuga_bloques.png`, `07_ablacion_limpio.png`, `11_invariancia.png` y `11_comparacion_final.png` | — | — |
 | 7 | Vista plegada en el limpio (notebook 10 y `compute_folded.py`), o justificar en el informe por qué no se repite | ~30 min | ~5 min |
 | 8 | Informe: sección de la fuga y de la invariancia, todas las tablas con el limpio y el original como contraste; completar `\pend{}`; explicar por qué cambian los números respecto del informe de avance (−20 si no) | ~3 h | ~1 min |
 | 9 | README con el pipeline limpio y los resultados nuevos; corregir el paso 4 (`--datos limpio --features multipico`) y decir que el test ya se evaluó | ~30 min | — |
 | 10 | Presentación de 10–15 min (las dos fugas y la invariancia son el mensaje central) | ~2 h | — |
 
-**Total restante aproximado:** ~5 min de cómputo (PC de la casa) + ~9 h de trabajo.
+**Total restante aproximado:** ~5 min de cómputo (PC de la casa) + ~6,5 h de trabajo.
 
 ## ➡ Cómo seguir en otro PC
 
@@ -246,7 +260,7 @@ de cada fold), la partición es la misma en todo, el umbral se elige en CV, la c
    Todas las features y resultados del limpio están versionados: no hace falta recalcular nada.
 2. La CV 5×5 de `cnn_final` y la evaluación única en test ya están hechas (`results/07_ablacion_limpio/`,
    `results/12_test_limpio/`). **El test no se vuelve a correr.**
-3. Seguir con la tabla "Por hacer" desde la tarea 6; se pueden repartir.
+3. Seguir con la tabla "Por hacer" desde la tarea 7; se pueden repartir.
 4. **Reglas de trabajo acordadas:** el estado (listas / en trabajo / por hacer) se lleva aquí, no en el chat; y el
    **roadmap para Noelia** se actualiza en cada avance. Es un doc de Claude Docs:
    https://claude.ai/artifact/EiuLMjr9m15yzkAv5N6A2B (secciones "En curso", "Hecho", "Falta", tabla de resultados
