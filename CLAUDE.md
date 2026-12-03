@@ -131,14 +131,15 @@ de la casa.
 | `scripts/run_ablation.py` | `--datos original\|limpio`, `--grupo clasicos\|cnn\|todos`, `--solo <nombres>`, `--repeats-cnn N`. Guarda `results/07_ablacion[_limpio]/<nombre>.csv` y `<nombre>_oof.npy`; se salta lo que ya existe. Configuraciones del limpio en `CNN_CONFIGS_LIMPIO` (incluye `cnn_final`) |
 | `scripts/check_leaks.py` | Detectores de fuga (repetidos, fase, pico en 4 c/d, CNN desplazada) por versión de los datos → `results/07_fugas.csv` |
 | `scripts/check_grid_invariance.py` | PR-AUC de la CNN con la validación corrida 0..S−1 puntos y con TTA, 7 configuraciones → `results/07_invariancia/` |
-| `scripts/evaluate_test.py` | Evaluación ÚNICA en test (exige `--ejecutar`, no sobrescribe): `--datos limpio --cnn cnn_final --features multipico` → `results/12_test_limpio/` |
+| `scripts/evaluate_test.py` | Evaluación ÚNICA en test (exige `--ejecutar`, no sobrescribe): `--datos limpio --cnn cnn_final --features multipico` → `results/12_test_limpio/`. **Ya corrida el 2026-12-03: no repetir** |
+| `scripts/contrast_limpio.py` | Contrastes con Holm del limpio (→ `results/07_comparacion_limpio.csv`, `07_contrastes_limpio.csv`) y ensamble final en 5×5 (`results/07_ablacion_limpio/ensamble_final*`) |
 | `src/interpretability.py` | `saliency`, `grad_cam` (ReLU del último bloque conv), `smooth`, `bls_transit_mask` (puntos dentro de los tránsitos del mejor BLS) y `attention_on_transits` (concentración del Grad-CAM en esos tránsitos; ×1 = sin preferencia) |
 | `notebooks/08_interpretabilidad.ipynb` | Grad-CAM contra tránsitos BLS en el test, importancia por permutación del RF, análisis de errores con las predicciones fuera de fold y prueba de sesgo por campaña. `CNN_NOMBRE`/`CNN_PARAMS` al inicio: cambiarlos a la mejor CNN de la ablación. La CNN entrenada se guarda en `results/08_<nombre>.pt` (ignorado por git) |
 | `notebooks/07_ablacion.ipynb` | Lee `results/07_ablacion/` y genera `results/07_ablacion_resumen.csv` y `results/07_ablacion.png` |
 | `notebooks/09_modelos_ramo.ipynb` | M3 y M4: CV 5×5 de los modelos del ramo (→ `results/09_modelos/`), selección con lasso y contrastes con Holm sobre la ablación. Agrega sola las comparaciones de la CNN cuando estén sus resultados en `results/07_ablacion/` |
 | `notebooks/10_vista_plegada.ipynb` | M1: figura de las vistas y CV 5×5 de RF y red feedforward sobre vistas y 18 features + vistas (→ `results/10_plegado/`, `results/10_comparacion.csv`) |
 
-# Estado (actualizado 2026-12-02)
+# Estado (actualizado 2026-12-03)
 
 **Hecho hasta el informe de avance (pasos 1–8, octubre):** carga y exploración,
 preprocesamiento, protocolo de evaluación, features (estadísticos, FFT, BLS), baseline RF/XGB
@@ -186,7 +187,10 @@ README.
   invariante a la grilla** (`BlurPool1d`, `tta_shifts`, `scripts/check_grid_invariance.py`), con la CNN final
   elegida (`cnn_final`, CV 5×1 = 0,250). Roadmap para Noelia en Claude Docs.
 - **El estado detallado y los pendientes con tiempos están en `pendientes.md`** (se actualiza en cada avance).
-  Lo siguiente es la CV 5×5 de `cnn_final` (pendiente), el contraste con el RF y la evaluación única en test.
+- 2026-12-03: contrastes con Holm sobre el limpio (`scripts/contrast_limpio.py`), CV 5×5 de `cnn_final`, ensamble
+  final en 5×5, **modelo principal = ensamble CNN final + RF multipico** (decidido antes del test) y **evaluación
+  única en test hecha** (`results/12_test_limpio/`; **no volver a correrla**). Lo siguiente es la interpretabilidad,
+  los notebooks, el informe, el README y la presentación.
 
 # Hallazgos importantes
 
@@ -212,8 +216,20 @@ README.
 - **Mejor modelo limpio: CNN híbrida invariante con las 23 features `multipico`, con augmentation y 60 épocas
   (`cnn_final` = `cnn_hibrida_multi_aug_inv`): 0,250 ± 0,060 en CV 5×1.** En esos mismos 5 folds el RF multipico da
   0,158 (su 0,217 es la media de 25 folds): la híbrida le gana en los 5. **Ojo: comparar siempre fold a fold; un 5×1
-  contra un 5×5 no es comparable.** El ensamble CNN + RF por rankings no mejora (0,20). Se eligió entre varias
-  configuraciones mirando la misma CV: hay algo de selección, que hay que reportar.
+  contra un 5×5 no es comparable.** Se eligió entre varias configuraciones mirando la misma CV: hay algo de
+  selección, que hay que reportar.
+- **CV 5×5 de `cnn_final` (2026-12-03): 0,238 ± 0,101.** Contra el RF multipico en 25 folds: +0,021 (gana en 16/25;
+  t corregido p = 0,65, Wilcoxon p = 0,23): **la ventaja del 5×1 era en buena parte suerte de la partición.** El
+  **ensamble por rankings CNN final + RF multipico** (`ensamble_final`, 5×5) da **0,259 ± 0,162**, el más alto y con la
+  mejor precisión con el umbral de la CV (0,34), y gana al RF en 20/25 (Wilcoxon p = 0,0025; con Holm 0,115; t
+  corregido 0,28). En 5×1 no mejoraba (0,20). **Los tres quedan estadísticamente empatados** con el t corregido
+  (`results/07_comparacion_limpio.csv`, `results/07_contrastes_limpio.csv`, `scripts/contrast_limpio.py`).
+  **Se eligió el ensamble como modelo principal antes de tocar el test**, reportando también la CNN y el RF.
+- **Test del limpio (evaluación única, 2026-12-03, `results/12_test_limpio/`; PR-AUC con IC 95% por bootstrap):**
+  ensamble (principal) 0,386 [0,06; 0,83], CNN final 0,565 [0,14; 1,0], XGBoost 0,435 [0,04; 0,82], RF 0,370
+  [0,04; 0,83]. Con 5 planetas, **el test no distingue entre modelos** y no cambia la elección. El ensamble detecta
+  2/5 con precisión 0,40 (umbral de la CV). Puestos de los planetas en el ensamble: 1, 3, 22, 38 y 211; un mismo
+  planeta queda en el puesto ~170–240 para todos los modelos. En el pipeline original (con fuga) el test daba RF 0,58.
 - **Búsqueda del período con repetición exigida (features `blsm_`, variante `multipico`)**: el RF sube de 0,161 a
   0,217 en 5×5 (mejora en 19/25 folds; Wilcoxon p = 0,001; t corregido p = 0,18). En XGBoost no cambia. Las features
   de consistencia y la grilla geométrica no aportan; el ajuste anidado de hiperparámetros empeora (se descarta).
@@ -367,8 +383,7 @@ ya decididos; (3) las comparaciones usan siempre la misma partición y diferenci
 
 # Pendiente
 
-**Desde el 2026-12-02 la lista vigente, con tiempos, está en `pendientes.md`** (resumen: CV 5×5 de `cnn_final`,
-contraste con el RF, evaluación única en test, notebooks 07/08/11, informe final con la fuga, README y
+**Desde el 2026-12-02 la lista vigente, con tiempos, está en `pendientes.md`** (resumen: notebooks 07/08/11, informe final con la fuga, README y
 presentación). Lo de abajo es la lista de noviembre, previa a la segunda fuga; queda como historia.
 
 ## Lista de noviembre (histórica), entrega original el 2026-11-20

@@ -3,7 +3,7 @@
 Se actualiza al terminar cada avance. Tiempos de cómputo medidos o estimados en el **PC de la casa (12 hilos)**;
 en el laptop multiplicar por ~4–8.
 
-Última actualización: 2026-12-02, 23:20.
+Última actualización: 2026-12-03, 03:05.
 
 ## ⚠ Hallazgo 2026-12-02: segunda fuga de información (bloques de 12 puntos)
 
@@ -32,8 +32,38 @@ en el laptop multiplicar por ~4–8.
 
 ## 📊 Resultados del pipeline limpio (CV, PR-AUC; azar 0,007) — 23:15
 
-**Resumen: el mejor modelo es la CNN híbrida invariante (`cnn_final`): 0,250 en 5×1, contra 0,158 del RF multipico
-en esos mismos 5 folds (le gana en los 5). Falta su CV 5×5 para compararla en los 25 folds (pendiente).**
+**Resumen (CV 5×5, 25 folds): CNN final (`cnn_final`) 0,238, RF multipico 0,217 y su ensamble por rankings 0,259.
+Los tres quedan estadísticamente empatados con el t corregido. El ensamble le gana al RF en 20 de 25 folds (Wilcoxon
+p = 0,0025 sin ajustar, 0,115 con Holm). Modelo principal elegido antes del test: el ensamble.**
+
+## 🧪 Evaluación única en el test (2026-12-03, ~03:00; `results/12_test_limpio/`)
+
+Hecha **una sola vez**, con el ensamble ya fijado como principal. 5 planetas entre 570 estrellas: los intervalos
+bootstrap al 95% son enormes y **el test no distingue entre modelos**. No se cambia el modelo principal por esto.
+
+| Modelo | PR-AUC [IC 95%] | Recall | Precisión | Puestos de los 5 planetas (de 570) |
+|---|---|---|---|---|
+| **Ensamble CNN + RF (principal)** | **0,386 [0,055; 0,833]** | 0,4 (2/5) | 0,40 | 1, 3, 22, 38, 211 |
+| CNN final | 0,565 [0,140; 1,000] | 0,6 (3/5) | 0,50 | 1, 2, 4, 76, 239 |
+| XGBoost (23 features) | 0,435 [0,042; 0,824] | 0,4 | 0,29 | 1, 2, 47, 48, 167 |
+| RF (23 features) | 0,370 [0,036; 0,829] | 0,4 | 0,50 | 1, 3, 30, 63, 231 |
+
+- Los cuatro encuentran a 2 planetas en los 3 primeros puestos (los de señal fuerte). Un planeta queda en el puesto
+  ~170–240 para todos: ningún modelo lo ve (revisarlo en la interpretabilidad).
+- El ensamble queda entre sus dos componentes en cada planeta, como se espera de un promedio de rankings.
+- Los valores son coherentes con la CV (0,22–0,26) dados los intervalos. Contra el test del pipeline original (RF
+  0,58; CNN con los 5 planetas entre los puestos 3 y 7), bajan, como se espera al quitar la fuga.
+
+- **CV 5×5 de la CNN final (2026-12-03, 02:50, 1.408 s): 0,238 ± 0,101.** La primera repetición reproduce exacto el
+  0,250 del 5×1; las otras cuatro dan 0,235 de media. Con el umbral de la CV: recall 0,25 y precisión 0,17.
+  - **CNN final contra RF multipico (25 folds): +0,021**, gana en 16/25; t corregido p = 0,65, Wilcoxon p = 0,23.
+    **La ventaja de +0,09 en los 5 primeros folds era en buena parte suerte de la partición.**
+  - **Ensamble por rankings CNN final + RF multipico (5×5, `ensamble_final`): 0,259 ± 0,162**, el más alto y con la
+    mejor precisión con el umbral de la CV (0,34; recall 0,28). Contra el RF: +0,042, gana en 20/25 (t corregido
+    p = 0,28; Wilcoxon p = 0,0025, con Holm 0,115). Contra la CNN: +0,021, gana en 14/25 (n.s.). En 5×1 no
+    mejoraba: otra muestra de cuánto varían 5 folds.
+  - Contra el RF base (18 features): CNN final +0,077 y ensamble +0,098, ambos con Wilcoxon p < 0,001, pero sin
+    significancia con el t corregido + Holm.
 
 > ⚠ Comparación justa: las CNN se evalúan en 5×1 = la **primera repetición** de la 5×5. El RF multipico da 0,217 en
 > 25 folds, pero **0,158 en los 5 primeros** (folds 0,297 / 0,122 / 0,109 / 0,027 / 0,236). Comparar siempre fold a
@@ -70,6 +100,26 @@ en esos mismos 5 folds (le gana en los 5). Falta su CV 5×5 para compararla en l
   - **Mejor CNN sola en el limpio: sin augmentation, pool2 + suavizado + TTA = 0,161** (antes, 0,108). Sin TTA
     todavía depende de la alineación (0,10–0,25), así que la TTA es obligatoria. Se eligió entre 7 configuraciones
     mirando la misma CV: hay algo de selección, y hay que decirlo.
+- **CV 5×5 de la CNN final (2026-12-03, 02:50, 1.408 s): 0,238 ± 0,101** (la primera repetición reproduce exacto
+  el 0,250 del 5×1; las otras cuatro dan 0,235 de media). Recall 0,25 y precisión 0,17 con el umbral de la CV.
+  - **CNN final contra RF multipico (25 folds): +0,021**, gana en 16/25; t corregido p = 0,65, Wilcoxon p = 0,23.
+    **La ventaja de +0,09 en los 5 primeros folds era en buena parte suerte de la partición.**
+  - **Ensamble por rankings CNN final + RF multipico (5×5, `ensamble_final`): 0,259 ± 0,162**, el más alto, con la
+    mejor precisión con el umbral de la CV (0,34; recall 0,28). Contra el RF: +0,042, gana en 20/25 (t corregido
+    p = 0,28; Wilcoxon p = 0,0025, con Holm 0,115). Contra la CNN: +0,021, gana en 14/25 (n.s.). En 5×1 no
+    mejoraba: otra muestra de cuánto varían 5 folds.
+  - Contra el RF base (18 features): CNN final +0,077 y ensamble +0,098, ambos con Wilcoxon p < 0,001 pero sin
+    significancia con el t corregido + Holm.
+- **Contrastes con Holm sobre el limpio (`scripts/contrast_limpio.py` → `results/07_comparacion_limpio.csv` y
+  `results/07_contrastes_limpio.csv`; 47 comparaciones, mismo formato que el notebook 09).**
+  - Con el t-test corregido + Holm, **ninguna diferencia es significativa**, igual que en el original. Sin ajustar,
+    la CNN final contra el RF base da p = 0,027 y contra `cnn_base` p = 0,06.
+  - Con Wilcoxon + Holm son significativas solo tres, y las tres **empeoran**: cadencia de 15 min (RF y XGBoost) y
+    quitar el detrending en XGBoost. El RF multipico queda justo en el borde (p Holm 0,057).
+  - **Con 5 folds, Wilcoxon no puede bajar de p = 0,0625**: ninguna comparación de CNN en 5×1 puede salir
+    significativa con esa prueba. Otra razón para la CV 5×5 de la CNN final.
+  - En el limpio, el detrending pesa menos en el RF (Δ −0,05, no significativo) que en el original (−0,23); la
+    ventana 301 y el recorte de picos no cambian nada.
 - **Intento de recuperar la resolución (pipeline `limpio_hr`, `remove_block_offsets`): falla.** Corregir el nivel
   de cada bloque y reemplazar su primer punto a resolución completa deja fuga: detector de fase 0,48 en CV y 0,63
   en test, y además crea un pico en 4 c/d (22/37 planetas, 6 sin planeta). Resultado negativo documentado; se
@@ -97,20 +147,22 @@ en esos mismos 5 folds (le gana en los 5). Falta su CV 5×5 para compararla en l
 - `evaluate_test.py --features` (para usar el RF/XGB con `multipico`).
 - Roadmap para Noelia (Claude Docs, ver "Cómo seguir en otro PC").
 - Commit "Paso 17" con todo lo anterior y push (2026-12-02, 23:30).
+- Contrastes con Holm sobre el limpio (`scripts/contrast_limpio.py`), 2026-12-03 (sin commit).
+- CV 5×5 de `cnn_final` (2026-12-03, 02:50) y ensamble final en 5×5 (`ensamble_final.csv`/`_oof.npy`), con sus
+  contrastes en 25 folds (sin commit).
 
 ## 🔄 En trabajo
 
-Nada corriendo. (La CV 5×5 de `cnn_final` se lanzó y se detuvo a pedido, sin resultados parciales: queda pendiente.)
+| Tarea | Avance | Tiempo restante |
+|---|---|---|
+| — | Nada corriendo. Siguiente: interpretabilidad (tarea 5) | — |
 
 ## ⏳ Por hacer (sobre el pipeline limpio)
 
 | # | Tarea | Escritura / código | Cómputo |
 |---|---|---|---|
-| 0 | **CV 5×5 de `cnn_final`** (= `cnn_hibrida_multi_aug_inv`: CNN pool2 + suavizado + TTA de 8, con augmentation y 60 épocas, + 23 features `multipico`): `python scripts/run_ablation.py --datos limpio --grupo cnn --solo cnn_final --repeats-cnn 5` | — | ~35 min PC de la casa (~3–4 h laptop) |
-| 1 | Contraste pareado `cnn_final` contra `rf_multipico` en los 25 folds (`paired_tests`), y elegir el modelo final con eso | ~10 min | — |
-| 2 | Ensamble `cnn_final` + `rf_multipico` en 5×5 (`ensemble_cv`); en 5×1 no mejoró, así que es solo para reportarlo | ~10 min | ~1 min |
-| 3 | Evaluación **única** en test: `python scripts/evaluate_test.py --datos limpio --cnn cnn_final --features multipico --ejecutar` | ~15 min | ~5 min |
-| 4 | Contrastes con Holm sobre los resultados del limpio (ablación y modelos `ramo_*`) | ~30 min | ~1 min |
+| 1 | ✅ **Decidido el 2026-12-03, antes de mirar el test: el modelo principal es el ensamble por rankings CNN final + RF multipico.** La CNN y el RF se reportan también por separado | — | — |
+| 3 | ✅ Evaluación **única** en test, hecha el 2026-12-03 (`results/12_test_limpio/`). **No volver a correrla** | — | — |
 | 5 | Interpretabilidad (notebook 08) con el limpio y la CNN final, más una sección sobre la fuga | ~1 h | ~5 min |
 | 6 | Notebook 07: conclusiones de las dos ablaciones, la fuga y la invariancia; notebook 11 para las mejoras nuevas | ~1,5 h | — |
 | 7 | Vista plegada en el limpio (notebook 10 y `compute_folded.py`), o justificar en el informe por qué no se repite | ~30 min | ~5 min |
@@ -118,15 +170,15 @@ Nada corriendo. (La CV 5×5 de `cnn_final` se lanzó y se detuvo a pedido, sin r
 | 9 | README con el pipeline limpio y los resultados nuevos | ~30 min | — |
 | 10 | Presentación de 10–15 min (las dos fugas y la invariancia son el mensaje central) | ~2 h | — |
 
-**Total restante aproximado:** ~45 min de cómputo (PC de la casa) + ~9 h de trabajo.
+**Total restante aproximado:** ~10 min de cómputo (PC de la casa) + ~9 h de trabajo.
 
 ## ➡ Cómo seguir en otro PC
 
 1. `git pull`. Datos `exoTrain.csv`/`exoTest.csv` en `data/` y `.venv` (ver el archivo de instrucciones del proyecto).
    Todas las features y resultados del limpio están versionados: no hace falta recalcular nada.
-2. La CV 5×5 de `cnn_final` (tarea 0) está pendiente: ~35 min en el PC de la casa; en el laptop, ~3–4 h (mejor
-   dejarla para el PC de la casa). Las tareas 4 en adelante no dependen de ella y se pueden hacer antes.
-3. Seguir con la tabla "Por hacer" (0 a 3 van en orden porque cada una usa la anterior).
+2. La CV 5×5 de `cnn_final` y la evaluación única en test ya están hechas (`results/07_ablacion_limpio/`,
+   `results/12_test_limpio/`). **El test no se vuelve a correr.**
+3. Seguir con la tabla "Por hacer" desde la tarea 5; se pueden repartir.
 4. **Reglas de trabajo acordadas:** el estado (listas / en trabajo / por hacer) se lleva aquí, no en el chat; y el
    **roadmap para Noelia** se actualiza en cada avance. Es un doc de Claude Docs:
    https://claude.ai/artifact/EiuLMjr9m15yzkAv5N6A2B (secciones "En curso", "Hecho", "Falta", tabla de resultados
