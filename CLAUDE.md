@@ -142,7 +142,7 @@ de la casa.
 | `notebooks/09_modelos_ramo.ipynb` | M3 y M4: CV 5×5 de los modelos del ramo (→ `results/09_modelos/`), selección con lasso y contrastes con Holm sobre la ablación. Agrega sola las comparaciones de la CNN cuando estén sus resultados en `results/07_ablacion/` |
 | `notebooks/10_vista_plegada.ipynb` | M1: figura de las vistas y CV 5×5 de RF y red feedforward sobre vistas y 18 features + vistas (→ `results/10_plegado/`, `results/10_comparacion.csv`) |
 
-# Estado (actualizado 2026-12-03)
+# Estado (actualizado 2026-12-04)
 
 **Hecho hasta el informe de avance (pasos 1–8, octubre):** carga y exploración,
 preprocesamiento, protocolo de evaluación, features (estadísticos, FFT, BLS), baseline RF/XGB
@@ -199,6 +199,13 @@ README.
   **informe final quedó reescrito** sobre el pipeline limpio (`report/final/informe_final.tex`, 17 páginas, sin `\pend{}`;
   incluye la tabla "Por qué cambian los números" frente al informe de avance; commit `a7dd05f`) y el **README**
   quedó al día con el pipeline limpio. Falta la presentación.
+- 2026-12-04: **presentación en Claude Slides** (https://claude.ai/artifact/J5K5dL6UCXsh5JCfkA1qFD, 24 diapositivas + 4 de
+  respaldo) y **guion** en Claude Docs (https://claude.ai/artifact/VZDy88Kyit2mGQBXmDgdqi; reparto Noelia 1–12, Matías
+  13–24). Fórmulas en HTML (no imágenes: las SVG de LaTeX se veían pixeladas), pocas y explicadas en palabras: PR-AUC,
+  normalización z, qué mide cada familia de features, SNR del BLS, protocolo (diferencia pareada y t corregido) y la
+  corrección de la fuga de los bloques. Dura ~16 min: **hay que recortar ~1 min al ensayar** (máximo del curso: 15).
+  El generador de las diapositivas está fuera del repo (scratchpad de la sesión); para cambios chicos, editar las
+  diapositivas directamente en la página.
 
 # Hallazgos importantes
 
