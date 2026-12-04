@@ -36,6 +36,9 @@ abajo, para que cualquier sesión en cualquier PC pueda continuar sin contexto p
   fila por paso), "Falta", "Para decidir juntos", tabla de resultados original contra limpio y un diagrama
   con tres columnas; en el diagrama, los textos tienen id: `n1-n`/`n1-b` para "En curso" y `t1-n`…`t5-b` para
   "Falta"). Leerlo antes de editar; escribirlo en español simple, para alguien que no siguió la sesión.
+- **Presentación: cuando trabaja Matías, solo se modifica su parte** (diapositivas 13–24 y las de respaldo nuevas).
+  Las de Noelia (1–12) no se tocan sin que ella lo pida (pedido de Matías, 2026-12-04). `explicacion.md` sí se puede
+  modificar donde haga falta.
 - Los procesos largos corren con **prioridad normal** (el 2026-12-02 se pidió dejar de bajarles la prioridad).
 
 ---
@@ -206,6 +209,10 @@ README.
   corrección de la fuga de los bloques. Dura ~16 min: **hay que recortar ~1 min al ensayar** (máximo del curso: 15).
   El generador de las diapositivas está fuera del repo (scratchpad de la sesión); para cambios chicos, editar las
   diapositivas directamente en la página.
+- 2026-12-04 (tarde): **más contenido técnico en la presentación** (fórmulas en las diapositivas 14, 16, 17, 19, 20 y 21, y dos
+  de respaldo con pseudocódigo: `r_codigo_datos` y `r_codigo_cnn`) y **`explicacion.md` ampliado** con explicaciones desde cero
+  (validación cruzada, FFT, CNN, pooling, grilla, BlurPool, TTA, ensamble), ejemplos con datos reales y "Para decirlo" por
+  diapositiva. Matías también edita la presentación desde la página: leer siempre la versión viva antes de publicar.
 
 # Hallazgos importantes
 
