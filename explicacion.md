@@ -1,77 +1,75 @@
-# Explicación del proyecto, paso a paso
+# Explicación del proyecto, en el orden de la presentación
 
 Este documento explica **todo el proyecto desde cero**, sin asumir que conoces ciencia de datos. Está pensado para alguien que sabe matemáticas de primeros años de universidad (promedios, desviación estándar, funciones, algo de probabilidades) pero que no es experto en programación ni en machine learning.
 
 **Cómo leerlo**
+- **Sigue el mismo orden que la presentación**: cada sección corresponde a una diapositiva (o a un par de ellas) y lleva su número. Sirve para preparar lo que se dice en cada una y para responder preguntas.
+- **El cambio de presentador está marcado** entre la diapositiva 12 y la 13: Noelia presenta las partes 1 y 2 (diapositivas 1 a 12) y Matías las partes 3, 4 y 5 (diapositivas 13 a 24).
 - Cada palabra técnica aparece **como enlace** la primera vez que sale en una sección: haz clic (o pasa el mouse encima) y te lleva a su definición en el [[#Glosario|glosario]] del final. Los enlaces usan el formato de Obsidian.
 - Cada vez que digo "esto se hace en tal archivo", el nombre del archivo es un enlace: haz clic para abrirlo.
 - Las fórmulas son pocas y cortas, y **siempre van seguidas de su explicación en palabras**. Si no te interesa la matemática, puedes saltártelas sin perder el hilo.
-- Las secciones 1 a 3 explican el problema; la 4 es un mapa de las carpetas; la 5 cuenta el trabajo paso a paso; la 6 muestra los resultados; la 7 evalúa qué tan buenos son; la 8 dice lo que falta; la 9 explica cómo ejecutar todo.
+- Lo que no sale en la presentación va en anexos al final: cómo se llegó a esto paso a paso, un mapa de las carpetas, cómo ejecutar todo y lo que falta.
 
-**Estado (4 de diciembre de 2026):** el cómputo, los notebooks, las figuras, el **informe final** y el **README** están terminados y subidos a GitHub (último paso: el 22). El modelo final se eligió antes de mirar la prueba y se evaluó en ella **una sola vez**. Lo único que falta es **ensayar la presentación**, que ya tiene su primera versión y su guion (sección 8). El estado al día, con tiempos, está en [pendientes.md](pendientes.md).
+**Estado (4 de diciembre de 2026):** el cómputo, los notebooks, las figuras, el **informe final** y el **README** están terminados y subidos a GitHub. El modelo final se eligió antes de mirar la prueba y se evaluó en ella **una sola vez**. Lo único que falta es **ensayar la presentación** ([[#Anexo D. Qué falta|anexo D]]). La presentación está en Claude Slides (https://claude.ai/artifact/J5K5dL6UCXsh5JCfkA1qFD) y el guion, con lo que se dice en cada diapositiva, en Claude Docs (https://claude.ai/artifact/VZDy88Kyit2mGQBXmDgdqi). El estado al día, con tiempos, está en [pendientes.md](pendientes.md).
 
 **Lo más importante en tres líneas:**
 1. Encontramos **dos trampas (fugas) en los datos** que hacían que los modelos parecieran mucho mejores de lo que eran. La segunda inflaba nuestros propios resultados del informe de avance.
-2. Rehicimos todo sobre datos "limpios". El mejor modelo honesto es una **combinación de una red neuronal y un Random Forest**, unas 37 veces mejor que adivinar al azar.
+2. Rehicimos todo sobre datos "limpios". El mejor modelo honesto es una **combinación de una red neuronal y un Random Forest**, unas 35 veces mejor que adivinar al azar.
 3. El problema es mucho más difícil de lo que sugieren los "99% de acierto" que circulan en internet.
 
 ---
 
 ## Índice
 
-1. [[#1. De qué trata el proyecto|De qué trata el proyecto (en una frase y con una analogía)]]
-2. [[#2. El problema|El problema: cazar planetas viendo estrellas parpadear]]
-3. [[#3. Los datos|Los datos]]
-4. [[#4. Mapa del proyecto|Mapa del proyecto: qué hay en cada carpeta]]
-5. [[#5. El trabajo, paso a paso|El trabajo, paso a paso]]
-6. [[#6. Resultados explicados|Resultados explicados]]
-7. [[#7. ¿Son buenos los resultados?|¿Son buenos los resultados? Optimismo y pesimismo]]
-8. [[#8. Qué falta por hacer|Qué falta por hacer]]
-9. [[#9. Cómo ejecutar el proyecto|Cómo ejecutar el proyecto]]
-10. [[#Glosario|Glosario]]
+1. [[#Parte 1. El problema|Parte 1. El problema]] (Noelia, diapositivas 1 a 5)
+2. [[#Parte 2. Solución propuesta|Parte 2. Solución propuesta]] (Noelia, diapositivas 6 a 12)
+3. [[#Cambio de presentador: Noelia → Matías|Cambio de presentador]]
+4. [[#Parte 3. Fugas de información|Parte 3. Fugas de información]] (Matías, diapositivas 13 a 16)
+5. [[#Parte 4. Resultados|Parte 4. Resultados]] (Matías, diapositivas 17 a 19)
+6. [[#Parte 5. Análisis y cierre|Parte 5. Análisis y cierre]] (Matías, diapositivas 20 a 24)
+7. [[#Respaldo para preguntas|Respaldo para preguntas]] (4 diapositivas que solo se muestran si preguntan)
+8. [[#Anexo A. Cómo se llegó aquí, paso a paso|Anexo A. Cómo se llegó aquí, paso a paso]]
+9. [[#Anexo B. Mapa del proyecto|Anexo B. Mapa del proyecto: qué hay en cada carpeta]]
+10. [[#Anexo C. Cómo ejecutar el proyecto|Anexo C. Cómo ejecutar el proyecto]]
+11. [[#Anexo D. Qué falta|Anexo D. Qué falta]]
+12. [[#Glosario|Glosario]]
 
 ---
 
-## 1. De qué trata el proyecto
+## Parte 1. El problema
+
+*Presenta **Noelia** · diapositivas 1 a 5 · unos 2,7 minutos.*
+
+### Diapositivas 1 y 2 · Portada y contenido
 
 **En una frase:** construimos programas que, mirando cuánta luz recibe un telescopio de una estrella a lo largo del tiempo, deciden si esa estrella tiene un [[#^exoplaneta|planeta]] girando a su alrededor.
-
-**La analogía.** Imagina que estás en una playa de noche mirando un faro lejano. De vez en cuando pasa un barco por delante y el faro se "apaga" un instante. Si ves que se apaga **cada 7 minutos, siempre igual**, deducirías que hay algo que gira alrededor del faro y lo tapa periódicamente. Pero hay un problema: el faro también parpadea solo, hay niebla y a veces pasan pájaros. Distinguir el "apagón regular de un barco" del "ruido" es el desafío.
-
-Eso es exactamente nuestro proyecto, con estrellas en vez de faros y planetas en vez de barcos.
 
 **Qué comparamos.** Hay dos enfoques para que un computador aprenda a distinguirlo:
 
 1. **Enfoque "con pistas hechas a mano"**: nosotros calculamos números que resumen la curva (por ejemplo, "¿hay caídas que se repitan con regularidad?") y se los damos a un [[#^modelo|modelo]] sencillo (Random Forest o XGBoost).
 2. **Enfoque "que aprenda solo"**: le damos al computador la curva completa y dejamos que una [[#^cnn|red neuronal convolucional (CNN)]] descubra sola qué patrones importan.
 
-La pregunta de investigación es: **¿cuál de los dos enfoques funciona mejor, y por qué?** Además hacemos la evaluación de forma cuidadosa, porque el problema tiene varias trampas (secciones 2 y 5).
+La pregunta de investigación es: **¿cuál de los dos enfoques funciona mejor, y por qué?** Además hacemos la evaluación de forma cuidadosa, porque el problema tiene varias trampas.
 
-**Quiénes lo hacen:** Noelia Morales y Matías Lara (Ingeniería Civil Informática, UTFSM), para el ramo INF396. La propuesta original está en [report/propuesta/propuesta.pdf](report/propuesta/propuesta.pdf) y el informe de avance en [report/parcial/parcial_v1.pdf](report/parcial/parcial_v1.pdf).
+**Quiénes lo hacen:** Noelia Morales y Matías Lara (Ingeniería Civil Informática, UTFSM), para el ramo INF396. La propuesta original está en [report/propuesta/propuesta.pdf](report/propuesta/propuesta.pdf), el informe de avance en [report/parcial/parcial_v1.pdf](report/parcial/parcial_v1.pdf) y el informe final en [report/final/informe_final.pdf](report/final/informe_final.pdf).
 
----
+**La diapositiva de contenido** anuncia las cinco partes: el problema, la solución, las dos fugas, los resultados y el análisis con las conclusiones. Es la más fácil de saltar si hay que recortar tiempo.
 
-## 2. El problema
+### Diapositiva 3 · Método de tránsito
 
-### 2.1 ¿Cómo se descubre un planeta lejano?
 Los planetas fuera de nuestro sistema solar (llamados [[#^exoplaneta|exoplanetas]]) son demasiado pequeños y oscuros para verlos directamente. Lo que sí se puede medir es **cuánta luz llega de la estrella**.
 
 Si un planeta pasa justo por delante de su estrella (visto desde nuestro telescopio), tapa una pequeña parte de su luz y el brillo **baja un poquito durante unas horas**. A ese evento se le llama [[#^transito|tránsito]]. Como el planeta da vueltas, el tránsito **se repite con un ritmo regular**: por ejemplo, cada 7,6 días. Ese ritmo se llama [[#^periodo|período]].
 
+**La analogía de la diapositiva.** Un pájaro cruza frente a un faro lejano: no vemos el pájaro, pero la luz baja un instante. Si la luz baja **cada 7 minutos, siempre igual**, deducirías que algo gira alrededor del faro. El problema es que el faro también parpadea solo y hay niebla: distinguir el "apagón regular" del "ruido" es el desafío.
+
 El telescopio espacial Kepler midió el brillo de miles de estrellas durante meses. El resultado, para cada estrella, es una [[#^curva-de-luz|curva de luz]]: una lista de números que dice "en el momento 1 el brillo era tanto, en el momento 2 tanto, ...".
 
-### 2.2 ¿Por qué es difícil?
+**¿Por qué es difícil?**
 - **La caída es diminuta.** Un planeta tapa típicamente entre un 0,01% y un 1% de la luz. Es una variación pequeña comparada con el [[#^ruido|ruido]] del instrumento.
 - **Las estrellas "parpadean" solas.** Tienen manchas, rotan, tienen erupciones. Eso también cambia su brillo y se puede confundir con un tránsito.
-- **Los planetas son raros.** En nuestros datos, solo **menos del 1%** de las estrellas tiene planeta confirmado. Esto se llama [[#^desbalance|desbalance de clases]] y tiene una consecuencia importante:
 
-> Un programa tonto que responda **"sin planeta" a todas las estrellas** acierta el **99,3%** de las veces. Parece excelente, pero no detectó ni un solo planeta.
-
-Por eso la [[#^accuracy|accuracy]] (porcentaje de aciertos) **no sirve** en este problema, y gran parte de nuestro trabajo consiste en usar [[#^metricas|métricas]] más adecuadas. Muchos trabajos publicados online sobre este mismo conjunto de datos reportan "99% de accuracy", y esa cifra es engañosa por esta razón (y por las fugas que encontramos, paso 12 y paso 16).
-
----
-
-## 3. Los datos
+### Diapositiva 4 · Datos
 
 **Qué son:** el conjunto de datos público "Exoplanet Hunting in Deep Space" de Kaggle (licencia libre CC0): https://www.kaggle.com/datasets/keplersmachines/kepler-labelled-time-series-data
 
@@ -88,13 +86,431 @@ Por eso la [[#^accuracy|accuracy]] (porcentaje de aciertos) **no sirve** en este
 - Los archivos están en la carpeta `data/`, pero **no se suben a GitHub** porque pesan mucho. Las instrucciones para descargarlos están en [data/README.md](data/README.md).
 
 **Tres limitaciones importantes de estos datos**
-1. **No traen fechas.** Solo hay una lista de 3.197 números, sin decir cuándo se midió cada uno. Como el telescopio medía **una vez cada 30 minutos** (su [[#^cadencia|cadencia]] larga), **suponemos** que las mediciones están separadas por 30 minutos exactos. Eso equivale a una curva de unos **66,6 días**.
+1. **No traen fechas.** Solo hay una lista de 3.197 números, sin decir cuándo se midió cada uno. Como el telescopio medía **una vez cada 30 minutos** (su [[#^cadencia|cadencia]] larga), **suponemos** que las mediciones están separadas por 30 minutos exactos. Eso equivale a una curva de unos **66 días**.
 2. **Muy pocos planetas.** Con solo 37 planetas para entrenar y 5 para probar, todos los números que calculamos son inestables. Si un solo planeta cambia de lado, un resultado puede variar muchísimo. Esto condiciona **todo** lo que viene.
-3. **Las estrellas con planeta vienen de otro lado.** Más del 99% de las estrellas son de la misma "campaña" (un periodo en que el telescopio apuntó a una región del cielo). Para tener más planetas, los autores del dataset añadieron estrellas con planeta de **otras campañas**. Eso dejó diferencias artificiales entre "con planeta" y "sin planeta" que no tienen nada que ver con el planeta. En octubre era una sospecha; después encontramos **dos** de esas diferencias, que son [[#^fuga|fugas de información]] (pasos 12 y 16).
+3. **Las estrellas con planeta vienen de otro lado.** Más del 99% de las estrellas son de la misma "campaña" (un periodo en que el telescopio apuntó a una región del cielo). Para tener más planetas, los autores del dataset añadieron estrellas con planeta de **otras campañas**. Eso dejó diferencias artificiales entre "con planeta" y "sin planeta" que no tienen nada que ver con el planeta: son las dos [[#^fuga|fugas de información]] de la [[#Parte 3. Fugas de información|parte 3]].
+
+**Lo que vimos al explorarlos** (notebook [01_exploracion](notebooks/01_exploracion.ipynb)):
+- **No faltan datos** (no hay celdas vacías).
+- **Las escalas son muy distintas entre estrellas.** La [[#^desviacion-estandar|desviación estándar]] de la curva va de 1,7 a más de 1.000.000 ([gráfico](results/01_escalas.png)): es como comparar una persona que mide 1,7 m con otra que mide 1.000 km. Hay que ponerlas en una misma escala.
+- **Las curvas crudas no dejan ver los tránsitos:** tienen subidas y bajadas lentas que tapan las pequeñas caídas ([gráfico](results/01_curvas_ejemplo.png)).
+
+### Diapositiva 5 · Desbalance de clases y cómo medir
+
+**Los planetas son raros.** Solo **1 de cada 137 estrellas** (37 de 5.087) tiene planeta. Esto se llama [[#^desbalance|desbalance de clases]] ([gráfico](results/01_desbalance.png)) y tiene una consecuencia importante:
+
+> Un programa tonto que responda **"sin planeta" a todas las estrellas** acierta el **99,3%** de las veces. Parece excelente, pero no detectó ni un solo planeta.
+
+Por eso la [[#^accuracy|accuracy]] (porcentaje de aciertos) **no sirve** en este problema, y usamos [[#^metricas|métricas]] más adecuadas (código: [src/evaluation.py](src/evaluation.py); notebook: [03_evaluacion](notebooks/03_evaluacion.ipynb)):
+
+- [[#^precision|Precisión]]: de las estrellas que marqué como "planeta", ¿cuántas lo eran? $\;P = \frac{VP}{VP + FP}$
+- [[#^recall|Recall]]: de los planetas reales, ¿cuántos detecté? $\;R = \frac{VP}{VP + FN}$
+- Aquí VP son los planetas detectados (verdaderos positivos), FP las falsas alarmas y FN los planetas que se escaparon.
+- [[#^f1|F1]]: un resumen de los dos anteriores, $F1 = \frac{2 \cdot P \cdot R}{P + R}$. Solo es alto si los dos lo son.
+- **[[#^pr-auc|PR-AUC]]: nuestra métrica principal.** Mide qué tan bien el modelo **ordena** a los planetas por encima de las demás estrellas, sin depender del [[#^umbral|umbral]]. Se ordenan las estrellas de la más a la menos sospechosa y se baja el umbral de a una:
+  $$\text{PR-AUC} = \sum_k (R_k - R_{k-1}) \, P_k$$
+  En palabras: cada vez que aparece un planeta nuevo en la lista (el recall sube), se anota la precisión en ese punto, y se promedian. **Adivinar al azar da 0,007**, que es justo la proporción de planetas (37 de 5.087); el máximo es 1. Ese 0,007 es el número contra el que se compara todo lo que viene.
+
+Muchos trabajos publicados sobre este mismo conjunto de datos reportan "99% de accuracy". Esa cifra es engañosa por el desbalance, y también por las fugas de la parte 3.
 
 ---
 
-## 4. Mapa del proyecto
+## Parte 2. Solución propuesta
+
+*Presenta **Noelia** · diapositivas 6 a 12 · unos 5,2 minutos.*
+
+### Diapositiva 6 · Pipeline
+
+El camino completo de una estrella, de izquierda a derecha en el dibujo de la diapositiva:
+
+1. **Curva cruda** (3.197 mediciones).
+2. **Promedio en bloques** de 6 horas (265 puntos). Corrige la segunda fuga; se explica en la [[#Diapositiva 15 · Fuga 2: cómo la corregimos|diapositiva 15]].
+3. **Preprocesamiento**: quitar la tendencia, recortar picos y normalizar (diapositiva 7).
+4. Dos ramas en paralelo:
+   - **Rama A:** 23 [[#^feature|features]] físicas y un [[#^random-forest|Random Forest]] (diapositivas 8 a 10).
+   - **Rama B:** una [[#^cnn|CNN]] de una dimensión que mira la curva y aprende sola (diapositiva 11).
+5. **[[#^ensamble|Ensamble]]**: se combinan las dos ramas.
+6. **Evaluación**: validación cruzada y una única evaluación en la prueba (diapositiva 12).
+
+En el código, cada paso es una función reutilizable en `src/`; los notebooks y los scripts solo la llaman ([[#Anexo B. Mapa del proyecto|anexo B]]).
+
+### Diapositiva 7 · Preprocesamiento
+
+Código: [src/preprocessing.py](src/preprocessing.py). Notebook: [02_preprocesamiento](notebooks/02_preprocesamiento.ipynb). Son tres cosas en orden:
+
+1. **Quitar la tendencia (*detrending*).** Estimamos la subida y bajada lenta de la estrella (manchas, rotación) y se la restamos, para que solo queden las caídas cortas. Para estimarla usamos un [[#^filtro-mediana|filtro de mediana]]: en cada instante miramos una [[#^ventana|ventana]] de vecinos que cubre unos 2 días y tomamos su [[#^mediana|mediana]].
+   - Ventana muy **chica** → el filtro "sigue" a la caída del tránsito y la borra.
+   - Ventana muy **grande** → no alcanza a seguir la tendencia.
+   - En los datos originales probamos 25, 101, 301 y 701 mediciones ([gráfico](results/02_ventanas.png)) y elegimos 101 (unas 50 horas). En los datos limpios, con un punto cada 6 horas, la ventana es de 9 puntos (unas 54 horas, casi lo mismo).
+2. **Recortar picos hacia arriba.** Un tránsito solo **baja** el brillo, nunca lo sube. Los picos grandes hacia arriba son ruido, y los recortamos a 4 [[#^sigma|sigmas]]. Las caídas no se tocan.
+3. **Normalizar.** A cada curva le restamos su mediana y la dividimos por su dispersión (medida con el [[#^mad|MAD]], que resiste valores extremos). Así todas quedan en la misma escala:
+   $$z_i = \frac{x_i - \text{mediana}(x)}{1{,}4826 \cdot \text{MAD}(x)}$$
+   En palabras: $z_i$ dice **a cuántas desviaciones de lo normal** está el punto $i$. Un $z = -3$ es una caída de 3 desviaciones. El 1,4826 es solo un factor de ajuste que hace que el MAD valga lo mismo que la [[#^desviacion-estandar|desviación estándar]] cuando los datos tienen la forma de campana de la distribución normal.
+
+**Es la decisión que más pesa:** sin quitar la tendencia, el PR-AUC del Random Forest cae de 0,161 a 0,110 (diapositiva 19).
+
+**Un error que encontramos y corregimos.** En 4 estrellas sin planeta, más de la mitad de los puntos quedaban exactamente en 0 tras quitar la tendencia. Su MAD era 0, y dividir por casi cero hacía explotar los números (hasta −1,3 × 10¹⁶). En esos casos usamos la desviación estándar común.
+
+### Diapositiva 8 · Rama A: 23 features físicas
+
+Una [[#^feature|feature]] es un número que describe algo de la estrella. En vez de darle al modelo todos los valores de brillo, le damos **23 números**. Es como describir a una persona con "estatura, edad y peso" en vez de entregar su foto píxel por píxel. Código: [src/features.py](src/features.py) y [scripts/compute_features.py](scripts/compute_features.py). Notebook: [04_features](notebooks/04_features.ipynb).
+
+La entrada es la curva ya normalizada ($z$, diapositiva 7). Las 23 features vienen en tres familias:
+- **Estadísticos (8):** describen la forma del brillo.
+- **[[#^fft|Fourier]] (4):** descomponen la curva en ritmos.
+- **[[#^bls|BLS]] (6) + repetición (5):** buscan una caída en forma de caja que se repita.
+
+Las dos diapositivas siguientes explican qué mide cada familia y cómo funciona el BLS.
+
+**Los clasificadores** (código: [src/models_classic.py](src/models_classic.py); notebook: [05_baseline](notebooks/05_baseline.ipynb)):
+- Un [[#^arbol|árbol de decisión]] es una cadena de preguntas de sí/no sobre las features que termina en una predicción.
+- [[#^random-forest|Random Forest]]: cientos de árboles que **votan**.
+- [[#^xgboost|XGBoost]]: árboles en secuencia, donde cada uno corrige los errores de los anteriores.
+- Para el desbalance usamos [[#^ponderacion|ponderación de clases]]: equivocarse con una estrella con planeta "cuesta" unas 136 veces más.
+- Para comparar, también se probaron los modelos vistos en el ramo: regresión logística, LDA, KNN y SVM ([[#Contrastes de hipótesis|respaldo]]).
+
+### Diapositiva 9 · Rama A: qué mide cada familia
+
+1. **Estadísticos (8):** la caída más profunda, los [[#^percentil|percentiles]] bajos, la [[#^asimetria|asimetría]], la [[#^curtosis|curtosis]] y cuántos puntos caen muy por debajo de lo normal. Las dos más intuitivas, que son las de la diapositiva:
+   - Asimetría: $\gamma_1 = \frac{\text{promedio}[(z - \mu)^3]}{\sigma^3}$, con $\mu$ el promedio y $\sigma$ la desviación estándar. Al elevar al cubo, los puntos muy bajos pesan muchísimo, así que la cola de puntos bajos que deja un tránsito (en rojo en el histograma de la diapositiva) la vuelve **negativa**.
+   - $N_{-3}$: cuántos puntos tienen $z < -3$, o sea, cuántos están a más de 3 desviaciones bajo lo normal.
+2. **[[#^fft|Fourier]] (4):** toda curva se puede escribir como una suma de ondas, $z(t) = \sum_f A_f \cos(2\pi f t + \varphi_f)$, donde $A_f$ dice cuánto pesa la onda de [[#^frecuencia|frecuencia]] $f$ (en ciclos por día). Guardamos la frecuencia más fuerte (el pico rojo del dibujo), cuánto destaca sobre las demás y cuánta energía hay en ritmos lentos (menos de 0,5 ciclos por día) y rápidos (más de 1). Sirve para reconocer estrellas que oscilan. Un tránsito es una caída angosta, no una onda, así que su pico queda difuso: ayuda poco.
+3. **BLS (6) + repetición (5):** el período, la duración, la profundidad, qué tan clara es la caída, cuánto destaca y cuántos tránsitos caben. Diapositiva siguiente.
+
+**Cada familia sola** (Random Forest, validación cruzada, datos limpios): estadísticos 0,04, Fourier 0,03 y BLS 0,16 (el azar da 0,007). **Casi toda la información está en el BLS.** En los datos originales, Fourier daba 0,15, pero era la fuga (diapositiva 19).
+
+### Diapositiva 10 · Rama A: cómo funciona el BLS
+
+El [[#^bls|BLS]] (*Box Least Squares*) busca una "caja": un tramo donde el brillo baja de golpe una profundidad $\delta$, se queda abajo una duración $d$ y vuelve a subir, **repetido cada $P$ días**. Tres pasos:
+
+1. **Modelo de caja:** para cada combinación de período, duración y momento de inicio, se dibuja la caja sobre la curva.
+2. **¿Qué tan clara es la caída?** Se mide con el [[#^snr|SNR]]:
+   $$\text{SNR} = \frac{\delta}{\text{error de } \delta}$$
+   donde $\delta$ es el brillo medio fuera de la caja menos el de dentro. El error baja cuantos más puntos caen dentro de la caja, así que una caída que se repite muchas veces da un SNR alto.
+3. **Mejor período:** se prueban **3.000 períodos entre 1 y 30 días** y duraciones de 6, 12 y 18 horas, y se queda el de mayor SNR. Si el período es correcto, al [[#^plegado|plegar]] la curva (cortarla en trozos del largo del período y apilarlos) las caídas quedan una sobre otra, como en el dibujo de la diapositiva.
+
+El BLS devuelve 6 features: el período, la duración, la profundidad, el SNR, cuánto destaca ese SNR sobre el de los demás períodos y cuántos tránsitos caben en la curva.
+
+**Búsqueda con repetición exigida (aporte propio, 5 features más).** Un planeta repite su tránsito, pero el BLS a veces elige un período largo apoyado en solo 2 caídas (el análisis de errores, diapositiva 21, mostró que ahí se pierden los planetas). Por eso buscamos también:
+- el mejor período que deje **al menos 3 tránsitos** en los 66 días ($P \le 22$ días) y el SNR con al menos 4;
+- un **período rival** que no sea múltiplo del mejor: $r_2 = \frac{\text{SNR del rival}}{\text{SNR del mejor}}$. Un período real destaca ($r_2$ bajo); uno espurio tiene rivales parecidos ($r_2$ cercano a 1).
+
+Con estas 5 features, **el Random Forest sube de 0,161 a 0,217** (mejora en 19 de 25 folds). Es la única mejora que funcionó.
+
+**Ejemplo de la dificultad:** en la estrella 28 (con planeta), el BLS se apoya **en una sola caída**. El BLS ayuda mucho, pero no siempre encuentra la repetición.
+
+### Diapositiva 11 · Rama B: CNN 1D híbrida y ensamble
+
+Código: [src/models_cnn.py](src/models_cnn.py). Notebook: [06_cnn](notebooks/06_cnn.ipynb).
+
+Una [[#^red-neuronal|red neuronal]] es una cadena de operaciones simples con parámetros (pesos) que se ajustan al entrenar. Una [[#^cnn|CNN]] de una dimensión **desliza filtros** a lo largo de la curva: cada filtro aprende un patrón, por ejemplo "una caída brusca y breve". **Aquí no calculamos nosotros las features; la red mira la curva y aprende sola.**
+
+- Tres bloques de [[#^convolucion|convolución]] → [[#^batchnorm|BatchNorm]] → [[#^relu|ReLU]] → [[#^pooling|pooling]], y al final un [[#^global-max-pooling|global max pooling]], que pregunta "¿algún filtro encontró su patrón en *cualquier* parte de la curva?".
+- **Es híbrida:** además de la curva, recibe las 23 features de la rama A, que se juntan en una capa densa antes de dar la probabilidad de planeta.
+- Se entrena 60 [[#^epoca|épocas]] con [[#^perdida|pérdida]] ponderada y el [[#^optimizador|optimizador]] Adam.
+- Usa [[#^augmentation|data augmentation]]: durante el entrenamiento, a cada curva se le aplica un desplazamiento, una inversión temporal o ruido, para que la red vea más variedad.
+- Está diseñada para ser **invariante a la posición** (diapositiva 16).
+
+**El ensamble.** Cada modelo ordena las estrellas de la más a la menos sospechosa (un [[#^ranking|ranking]]), y se promedia la posición de cada estrella en los dos rankings (el de la CNN y el del Random Forest). Se promedian posiciones y no probabilidades porque los dos modelos dan puntajes en escalas distintas; el orden, en cambio, es comparable, y es justo lo que mide el PR-AUC. No aprende nada nuevo: combina dos formas distintas de mirar la misma estrella.
+
+### Diapositiva 12 · Protocolo de evaluación
+
+**Este es el paso que hace seria la comparación.** Código: [src/evaluation.py](src/evaluation.py).
+
+1. **Separar entrenamiento y prueba.** Un modelo se evalúa con estrellas que **no vio** al entrenar; si no, estaría "recitando de memoria". El conjunto de prueba oficial tiene solo 5 planetas: si un modelo acierta uno más o uno menos, el resultado cambia un 20%. Por eso **la prueba solo confirma al final; nunca se usa para decidir**.
+2. **[[#^validacion-cruzada|Validación cruzada]].** Partimos el entrenamiento en 5 partes ([[#^fold|folds]]). Entrenamos con 4 y evaluamos con la 5ª, rotando. Se repite 5 veces con particiones distintas: **5 × 5 = 25 evaluaciones** por modelo, como rendir 25 pruebas de práctica distintas.
+3. **Comparar fold a fold.** Todos los modelos usan **exactamente la misma partición**. Para comparar dos modelos A y B se calcula, en cada fold $k$, la [[#^diferencia-pareada|diferencia pareada]]:
+   $$\Delta_k = \text{PR-AUC}_{A,k} - \text{PR-AUC}_{B,k}, \qquad k = 1, \dots, 25$$
+   Como los dos usaron el mismo fold, lo fácil o difícil que sea ese fold se cancela en la resta.
+4. **¿La diferencia es real?** Una [[#^p-valor|prueba de hipótesis]] responde si la diferencia podría ser solo suerte. Usamos el [[#^t-test-corregido|t-test corregido de Nadeau y Bengio]]:
+   $$t = \frac{\text{promedio de } \Delta}{s \cdot \sqrt{1/25 + 1/4}}$$
+   donde $s$ es la desviación estándar de las 25 diferencias. Un t-test común usaría solo $1/25$. El $1/4$ extra (datos de validación sobre datos de entrenamiento: 1/5 contra 4/5) corrige que los 25 folds **no son independientes**, porque comparten datos de entrenamiento. Con él, el error crece unas 2,7 veces y el p-valor deja de ser demasiado optimista. También se reporta la prueba de [[#^wilcoxon|Wilcoxon]] (más optimista) y, como se hacen muchas comparaciones a la vez, se ajusta con [[#^holm|Holm]].
+5. **El umbral se elige en la validación cruzada:** el que maximiza F1 en las predicciones de los folds, y se aplica tal cual a la prueba. Con el umbral 0,5 por defecto, el Random Forest detectaba solo el 9% de los planetas.
+6. **La prueba se usa una sola vez, al final**, con el modelo ya elegido. Como tiene tan pocos planetas, se reporta con un [[#^intervalo-confianza|intervalo de confianza]] calculado con [[#^bootstrap|bootstrap]]: un rango donde probablemente está el valor verdadero. Un intervalo ancho dice "este resultado es incierto".
+
+Noelia cierra esta diapositiva con: «Le paso la palabra a Matías».
+
+---
+
+## Cambio de presentador: Noelia → Matías
+
+> **Hasta aquí presenta Noelia** (partes 1 y 2, diapositivas 1 a 12, unos 8 minutos).
+> **Desde aquí presenta Matías** (partes 3, 4 y 5, diapositivas 13 a 24, unos 8 minutos).
+> El total estimado es de unos 16 minutos y el curso pide de 10 a 15: al ensayar hay que recortar cerca de un minuto.
+
+---
+
+## Parte 3. Fugas de información
+
+*Presenta **Matías** · diapositivas 13 a 16 · unos 3,3 minutos.*
+
+Una [[#^fuga|fuga de información]] es una pista en los datos que delata la respuesta sin tener que ver con el fenómeno. Es como un examen con las respuestas marcadas: el modelo aprende la marca, no el planeta. Encontramos dos.
+
+### Diapositiva 13 · Fuga 1: la mediana
+
+Notebook: [08_interpretabilidad](notebooks/08_interpretabilidad.ipynb).
+
+- Las **5.615 estrellas sin planeta** (de entrenamiento y de prueba) tienen la [[#^mediana|mediana]] del brillo crudo **exactamente en 0**. En cambio, 31 de las 37 estrellas con planeta no.
+- La regla de una línea "mediana ≠ 0 ⇒ planeta" logra un [[#^recall|recall]] de 0,84 con [[#^precision|precisión]] 1,0: **mejor que cualquier modelo**.
+- **Nuestro preprocesamiento es inmune**, porque centra cada curva en su mediana (diapositiva 7): esa pista desaparece antes de llegar al modelo.
+- Pero explica por qué los resultados cercanos al 100% publicados para este dataset **no son comparables**.
+
+### Diapositiva 14 · Fuga 2: los bloques
+
+**El descubrimiento.** La [[#^augmentation|augmentation]] **empeoraba** la CNN del informe de avance (de 0,27 a 0,08). Eso no debería pasar. Probamos correr la curva de validación **un solo punto**, y el PR-AUC de la CNN caía de 0,39 a 0,07: quedaba adivinando. Una red que detecta tránsitos no debería cambiar por eso.
+
+**La causa:** las estrellas con planeta (las que vienen de otras campañas) están armadas en **bloques de 12 mediciones (6 horas)**. En cada unión entre bloques hay un salto, y el segundo valor de cada bloque suele repetir el primero. Además, los bloques empiezan siempre en la misma posición (las mediciones 8, 20, 32…): así pasa en 36 de 37 planetas de entrenamiento y en 5 de 5 de la prueba. Las estrellas sin planeta no tienen ese patrón ([figura](results/12_fuga_bloques.png)). La CNN aprendió a reconocer **el patrón de los bloques, no los planetas**.
+
+**Cuánto delataba:**
+- Contar los valores repetidos, por sí solo, separaba las clases casi perfecto (0,96 en entrenamiento y 1,0 en prueba).
+- El Random Forest también lo aprovechaba, por la FFT: 8 de los 37 planetas tenían el pico de Fourier en 4 ciclos por día (el ritmo de los bloques) y ninguna estrella sin planeta.
+
+**Consecuencia: todos los números bajan a menos de la mitad.** El 0,39 del informe de avance estaba inflado. Rehicimos todo sobre los datos limpios; los originales se conservan para mostrar cuánto inflaba la fuga.
+
+### Diapositiva 15 · Fuga 2: cómo la corregimos
+
+**La corrección (datos "limpios"):** **[[#^promedio-bloques|promediar cada bloque]] de 12 puntos**, alineado con los bloques del artefacto, **igual para todas las estrellas**:
+$$y_j = \frac{1}{12} \sum_{m=0}^{11} x_{8 + 12j + m}, \qquad j = 0, \dots, 264$$
+En palabras: el punto nuevo $y_j$ es el promedio de las 12 mediciones del bloque $j$. Se parte en la medición 8 porque ahí empiezan los bloques del artefacto. Quedan 265 puntos por curva, uno cada 6 horas. Código: [src/pipelines.py](src/pipelines.py) y `bin_blocks` en [src/preprocessing.py](src/preprocessing.py).
+
+**Por qué funciona (tres razones):**
+1. **La copia se diluye.** El valor repetido pasa a ser 1 de los 12 términos de un promedio, así que dos puntos seguidos ya nunca son iguales.
+2. **Ninguna posición es especial.** Antes los saltos caían siempre en las mismas posiciones (las que dejan resto 8 al dividir por 12). Ahora cada par de puntos seguidos cruza una unión entre bloques, así que todos son iguales.
+3. **El pico de 4 ciclos por día desaparece.** Con un punto cada $\Delta t = 6$ horas, la frecuencia más alta que se puede ver es $\frac{1}{2\Delta t} = 2$ ciclos por día (el límite de [[#^nyquist|Nyquist]]). El pico de la FFT en 4 ciclos por día ya no puede aparecer.
+
+**Verificación:** todos los detectores de fuga vuelven al azar. El de valores repetidos baja de 0,96 a 0,007, y el de posición, de 1,0 a 0,01 ([scripts/check_leaks.py](scripts/check_leaks.py), `results/07_fugas.csv`; tabla completa en el [[#Detectores de fuga|respaldo]]). Antes se probó solo reemplazar los valores repetidos, y **no bastó**: el detector de posición siguió en 0,97, por los saltos.
+
+**El costo es menos resolución.** Un tránsito que dura $D$ horas, con $D < 6$, queda como mucho con una profundidad $\delta \cdot D/6$ dentro del promedio: uno de 1 hora se ve 6 veces menos profundo (es lo que le pasa a un planeta de la prueba, diapositiva 21).
+
+### Diapositiva 16 · Invariancia a la grilla
+
+Código: [scripts/check_grid_invariance.py](scripts/check_grid_invariance.py), `results/07_invariancia/`.
+
+**Incluso con los datos limpios apareció un problema parecido.** Una CNN sin augmentation daba 0,349, un número sospechosamente alto. Al correr la curva un punto bajaba a 0,122, y promediando 64 desplazamientos, a 0,061. Era otro artefacto: la red se fijaba en cómo calzaba la curva con su "grilla" interna (el [[#^pooling|pooling]] agrupa los puntos de a dos, y qué puntos quedan juntos depende de dónde empieza la curva).
+
+**No se puede elegir "la alineación que mejor resulta"**: un tránsito puede caer en cualquier posición, así que eso sería elegir el artefacto. La solución fue hacer la red **invariante**, es decir, que su predicción no cambie si la curva se corre unos puntos:
+- **Suavizar antes de reducir** ([[#^blurpool|BlurPool]]): correr la curva cambia la salida de forma gradual, no de golpe.
+- **Promediar la predicción sobre los 8 desplazamientos posibles** ([[#^tta|TTA]]): así el resultado no depende de la alineación, por construcción.
+
+Su resultado, **0,161**, es más bajo, pero es real. Con las 23 features (red híbrida) y augmentation llega a 0,250 en los 5 primeros folds: es la **CNN final**.
+
+---
+
+## Parte 4. Resultados
+
+*Presenta **Matías** · diapositivas 17 a 19 · unos 2,5 minutos.*
+
+### Diapositiva 17 · Resultados en validación cruzada
+
+PR-AUC medio en los 25 folds (el azar da 0,007). La columna "original" tiene la fuga; **la que vale es la limpia**. Los detalles están en el notebook [11_mejoras_limpio](notebooks/11_mejoras_limpio.ipynb) y en `results/07_comparacion_limpio.csv`.
+
+| Modelo | Original (con fuga) | **Limpio** |
+|---|---|---|
+| **Ensamble CNN final + RF (principal)** | — | **0,259** |
+| CNN final (híbrida e invariante) | — | 0,238 |
+| RF + búsqueda del período (23 features) | — | 0,217 |
+| XGBoost + búsqueda del período (23) | — | 0,185 |
+| XGBoost (18 features) | 0,377 | 0,181 |
+| KNN | 0,378 | 0,170 |
+| Random Forest (18 features) | 0,394 | 0,161 |
+| LDA | 0,196 | 0,144 |
+| Regresión logística L2 | 0,287 | 0,104 |
+| SVM | 0,140 | 0,052 |
+
+- **El ensamble es el más alto: 0,259, unas 35 veces el azar.** Gana al Random Forest en 20 de 25 folds.
+- **Empate estadístico:** con el t-test corregido, los tres mejores (ensamble, CNN y Random Forest con 23 features) no se distinguen. Con 37 planetas, el experimento no tiene fuerza para confirmar diferencias moderadas.
+- **[[#^sesgo-seleccion|Sesgo de selección]]:** la CNN final se eligió mirando los 5 primeros folds. En los otros 20 folds, la CNN y el RF **empatan** (0,235 y 0,232) y el ensamble sigue arriba (0,273). La ventaja de la CNN venía de los folds usados para elegirla; la del ensamble, no. Esto respalda haberlo elegido.
+- **Se eligió el ensamble como modelo principal ANTES de mirar la prueba.**
+- **Con el umbral de la validación cruzada:** precisión 0,34 (**1 de cada 3 alarmas es un planeta real**) y recall 0,28.
+
+### Diapositiva 18 · Resultado en el conjunto de prueba
+
+Evaluación única ([scripts/evaluate_test.py](scripts/evaluate_test.py), `results/12_test_limpio/`): 5 planetas entre 570 estrellas.
+
+| Modelo | PR-AUC [intervalo 95%] | Planetas detectados | Precisión | Puesto de los 5 planetas |
+|---|---|---|---|---|
+| **Ensamble (principal)** | **0,386 [0,06; 0,83]** | 2 de 5 | 0,40 | 1, 3, 22, 38, 211 |
+| CNN final | 0,565 [0,14; 1,0] | 3 de 5 | 0,50 | 1, 2, 4, 76, 239 |
+| XGBoost | 0,435 [0,04; 0,82] | 2 de 5 | 0,29 | 1, 2, 47, 48, 167 |
+| Random Forest | 0,370 [0,04; 0,83] | 2 de 5 | 0,50 | 1, 3, 30, 63, 231 |
+
+**Cómo leerlo:** con 5 planetas, los intervalos van de casi 0 a casi 1 en todos. **La prueba confirma que el modelo funciona, pero no permite decir qué modelo es mejor.** Que la CNN haya salido más alta no justifica cambiar la elección: sería elegir mirando la prueba. Todos encuentran 2 planetas en los 3 primeros puestos (los de señal fuerte), y hay un planeta que **ningún** modelo ve (diapositiva 21).
+
+### Diapositiva 19 · Ablación: qué decisiones importan
+
+Una [[#^ablacion|ablación]] cambia **una sola decisión** respecto de la base y mide el efecto, fold a fold. Código: [scripts/run_ablation.py](scripts/run_ablation.py). Notebook: [07_ablacion](notebooks/07_ablacion.ipynb), que muestra las dos versiones de los datos lado a lado.
+
+**Cada familia de features sola** (Random Forest, PR-AUC):
+
+| Familia | Original | Limpio | Lectura |
+|---|---|---|---|
+| Estadísticos (8) | 0,045 | 0,038 | casi nada |
+| Fourier (4) | 0,151 | 0,028 | **era la fuga** |
+| BLS (6) | 0,347 | 0,161 | lo que aporta |
+| Todas (18) | 0,394 | 0,161 | |
+
+**Lo que más pesa es quitar la tendencia:** sin ella, el Random Forest cae de 0,161 a 0,110 y XGBoost, de 0,181 a 0,078.
+
+**La única mejora que funcionó:** exigir que el tránsito se repita al buscar el período (diapositiva 10): Random Forest de 0,161 a 0,217, mejor en 19 de 25 folds.
+
+**Todo lo demás que se probó** (se reporta igual, porque los resultados negativos también son resultados):
+- Ventana más larga para quitar la tendencia, quitar el recorte de picos, quitar la ponderación de clases (casi no cambia nada en los árboles), suponer otra cadencia (15 o 60 minutos; 30 es la mejor en los datos limpios) y limitar los períodos a 15 días.
+- **Features de consistencia (7):** ¿las caídas pares e impares tienen la misma profundidad? ¿hay un segundo eclipse? ¿todo depende de una sola caída? Sirven para descartar estrellas dobles. **No aportaron.**
+- **Grilla de períodos más fina:** casi nada.
+- **Arquitecturas de CNN** (más profunda, filtros más anchos).
+- **Ajuste de [[#^hiperparametro|hiperparámetros]]** con [[#^validacion-anidada|validación anidada]]: **empeoró**. Con ~10 planetas por fold interno, elegir hiperparámetros es elegir ruido. Se descartó.
+- **Vista plegada** con una [[#^feedforward|red feedforward]]: peor que las features ([[#Vista plegada|respaldo]]).
+
+**Qué conclusiones del informe de avance sobreviven a la fuga:** que quitar la tendencia es la decisión que más pesa, que el peso de clase casi no importa y que la cadencia sí importa. No sobreviven las conclusiones sobre la CNN original, que aprovechaba la fuga.
+
+---
+
+## Parte 5. Análisis y cierre
+
+*Presenta **Matías** · diapositivas 20 a 24 · unos 2,5 minutos.*
+
+### Diapositiva 20 · Interpretabilidad
+
+Código: [src/interpretability.py](src/interpretability.py) y [scripts/interpret_cnn.py](scripts/interpret_cnn.py). Notebook: [12_interpretabilidad_limpio](notebooks/12_interpretabilidad_limpio.ipynb).
+
+- **[[#^permutacion|Importancia por permutación]] en la CNN final:** sin tocar nada da 0,250. Si se desordenan las 23 features entre estrellas, cae a 0,047 (casi el azar); si se desordena la curva, cae a 0,151. La red se apoya **sobre todo en las features**, pero la curva suma unos 0,10 y aporta algo distinto: gracias a ella encuentra un planeta de la prueba que el Random Forest deja en el puesto 63 (la CNN, en el 4). **Por eso el ensamble mejora al Random Forest.**
+- **En el Random Forest**, lo que más importa son dos features del BLS (`blsm_second_ratio`, el $r_2$ de la diapositiva 10, y `bls_power_ratio`). La que era la primera en los datos originales (la frecuencia del pico de Fourier) ahora no importa nada: **confirma que su importancia venía de la fuga**.
+- **[[#^interpretabilidad|Grad-CAM]]:** la atención de la CNN no se concentra en los tránsitos (×1,0, igual que al azar), igual que en los datos originales ([[#Grad-CAM de la CNN final|respaldo]]).
+
+### Diapositiva 21 · Análisis de errores
+
+**¿Por qué se escapan planetas?** Fuera de fold, el ensamble detecta 10 de 37 planetas (el Random Forest 8 y la CNN 7).
+
+- **Los que se escapan** tienen features BLS iguales a las de una estrella sin planeta: el BLS no encuentra su período. Con 66 días de datos, un planeta de período 5 días pasa 13 veces, pero uno de 25 días pasa solo 2 o 3, y con tan pocas repeticiones el ruido compite con la señal. Es como reconocer un tambor que suena dos veces en una calle ruidosa. **El cuello de botella es encontrar el período, no el clasificador.**
+- **Las falsas alarmas** se parecen a estrellas dobles (binarias eclipsantes): período corto, muchas caídas y SNR alto.
+- **El planeta de la prueba que nadie encuentra** tiene caídas de solo 1 o 2 mediciones (menos de 1 hora). El promedio de 6 horas las diluye unas 12 veces. **Es un costo de la corrección de la fuga**, y se reporta como limitación.
+
+### Diapositiva 22 · Comparación con el informe de avance
+
+| Modelo (PR-AUC) | Avance | Final (limpio) |
+|---|---|---|
+| Random Forest, 18 features | 0,394 | 0,161 |
+| Random Forest, 23 features | — | 0,217 |
+| CNN 1D | 0,27 (5 folds) | 0,238 |
+| Mejor modelo | 0,394 (RF) | 0,259 (ensamble) |
+
+- **Los números bajan porque los del avance estaban inflados por la fuga de los bloques**, que encontramos después.
+- Todo lo comprometido en el avance (augmentation, ablación, interpretabilidad, umbral elegido en la validación y sensibilidad a la cadencia) está hecho y en el informe final. La rúbrica descuenta 20 puntos si el informe final no es consistente con el de avance; por eso el [informe final](report/final/informe_final.pdf) tiene una tabla "Por qué cambian los números".
+- El 99,62% de accuracy publicado para este dataset (Priyadarshini y Puri) no es comparable: la accuracy no sirve con este desbalance, y no considera las fugas.
+
+### Diapositiva 23 · Conclusiones y trabajo futuro
+
+**Las cuatro conclusiones de la diapositiva:**
+1. **El dataset tiene dos fugas de información.** Con una evaluación honesta, el problema es mucho más difícil de lo que sugiere la literatura.
+2. **Lo valioso son el preprocesamiento y las features del BLS**; el clasificador importa poco (un KNN simple empata con el Random Forest).
+3. **Una CNN sobre la curva debe ser invariante a la posición**; combinada con las features y el Random Forest, suma.
+4. **El cuello de botella es encontrar el período** de los tránsitos.
+
+**Lo que NO podemos afirmar:**
+- Que la CNN sea mejor que el Random Forest, ni al revés: en los folds que no se usaron para elegir, empatan.
+- Que el ensamble sea "el mejor demostrado": tiene la media más alta y gana en la mayoría de los folds, pero con la prueba conservadora no es significativo.
+- Qué modelo es mejor en la prueba: tiene solo 5 planetas.
+
+**¿Son buenos los resultados?** Para responder preguntas difíciles:
+- **Bien controlado:** no hay fuga entre folds (la limpieza y las features se calculan estrella por estrella, y lo que se ajusta con los datos se ajusta solo dentro de cada fold); las dos fugas del dataset están corregidas y verificadas; todos los modelos usan la misma partición; el umbral se eligió en la validación y la prueba se tocó una sola vez; reportamos todo lo probado.
+- **Posiblemente optimista:** la CNN final y las features de la búsqueda del período se eligieron mirando la misma validación cruzada (por eso conviene la estimación sin los folds de selección). Queda una señal mínima de "campaña" (0,030 contra 0,007 del azar), muy por debajo de los modelos.
+- **Posiblemente pesimista:** al promediar en bloques de 6 horas se pierden los tránsitos muy cortos, y no se ajustaron hiperparámetros (se probó y empeoró).
+- **¿Es "alto" un PR-AUC de 0,26?** Es unas 35 veces mejor que el azar, pero lejos de un detector perfecto: se escapan unos 3 de cada 4 planetas con el umbral elegido. **El mensaje del proyecto:** con una evaluación honesta, el problema es mucho más difícil de lo que sugieren los "99% de accuracy" publicados.
+
+**Trabajo futuro:**
+- Inyectar tránsitos falsos, de período y profundidad conocidos, en estrellas sin planeta y medir cuántos se recuperan: diría cuánto mejoraría el modelo si se arreglara la búsqueda del período.
+- Buscadores con la forma real del tránsito (TLS) en vez de una caja.
+- Procesos gaussianos para modelar la variabilidad de la estrella antes de buscar tránsitos.
+- Usar los datos originales de Kepler a resolución completa, sin la fuga, y conseguir más ejemplos con planeta.
+
+### Diapositiva 24 · Gracias
+
+Cierre y preguntas. Para las preguntas hay 4 diapositivas de respaldo (sección siguiente), y en el guion hay una tabla con las preguntas probables y qué diapositiva mostrar.
+
+---
+
+## Respaldo para preguntas
+
+Estas 4 diapositivas van después de "Gracias" y solo se muestran si preguntan.
+
+### Contrastes de hipótesis
+
+Notebook: [09_modelos_ramo](notebooks/09_modelos_ramo.ipynb) (datos originales) y [scripts/contrast_limpio.py](scripts/contrast_limpio.py) (datos limpios, `results/07_contrastes_limpio.csv`). Diferencias pareadas en 25 folds contra el Random Forest con 18 features (0,161):
+
+| Modelo | PR-AUC | Δ contra RF 18 | p t corregido | p Wilcoxon |
+|---|---|---|---|---|
+| Ensamble CNN + RF | 0,259 | +0,098 | 0,13 | < 0,001 |
+| CNN final | 0,238 | +0,077 | 0,14 | < 0,001 |
+| Random Forest, 23 features | 0,217 | +0,056 | 0,18 | 0,001 |
+| XGBoost, 23 features | 0,185 | +0,024 | 0,64 | 0,10 |
+| KNN (k = 15) | 0,170 | +0,009 | 0,83 | 0,75 |
+| LDA con encogimiento | 0,144 | −0,017 | 0,79 | 0,38 |
+| Logística L1 | 0,094 | −0,067 | 0,24 | < 0,001 |
+| SVM RBF | 0,052 | −0,109 | 0,05 | < 0,001 |
+
+- Los modelos del ramo: [[#^logistica|regresión logística]] (con [[#^regularizacion|lasso y ridge]]), [[#^lda|LDA]], [[#^knn|KNN]] y [[#^svm|SVM]]. **Un KNN simple queda cerca del Random Forest**: lo valioso son las features físicas, no el clasificador. Que la logística y el SVM queden abajo indica que la relación no es lineal (importan combinaciones como "período corto **y** muchos tránsitos").
+- **Con Holm sobre las 50 comparaciones, ninguna es significativa** con el t-test corregido. Wilcoxon es más optimista porque ignora que los folds comparten datos. Con 37 planetas no hay fuerza para confirmar diferencias moderadas: los efectos grandes tienen una dirección muy consistente, pero los chicos no deben presentarse como mejoras.
+- **Una lección de preprocesamiento:** transformar las features a una distribución normal hundió la logística de 0,29 a 0,10 (en los datos originales), porque aplasta las colas, y con eventos raros la señal está en los valores extremos. Se cambió a la estandarización común.
+
+### Detectores de fuga
+
+[scripts/check_leaks.py](scripts/check_leaks.py), `results/07_fugas.csv`. PR-AUC de cada detector (el azar da 0,007 en entrenamiento y 0,009 en prueba):
+
+| Detector | Original | Sin repetidos | Limpio |
+|---|---|---|---|
+| Fracción de valores repetidos (entrenamiento / prueba) | 0,963 / 1,000 | 0,007 / 0,009 | 0,007 / 0,009 |
+| Random Forest sobre la variación por posición (validación / prueba) | 1,000 / 1,000 | 0,972 / 1,000 | 0,012 / 0,022 |
+| Random Forest sobre el lado de arriba de la curva (validación / prueba) | 0,018 / 0,039 | — | 0,030 / 0,010 |
+| CNN base, fold 0: sin correr / corrida 1 punto | 0,392 / 0,073 | 0,326 / 0,069 | 0,414 / 0,293 |
+
+- Quitar solo los valores repetidos no basta: la variación por posición sigue delatando a los planetas. Promediar en bloques alineados deja todos los detectores en el azar.
+- **El lado de arriba de la curva** (donde no hay tránsitos) mide el "sesgo por campaña": deja una señal residual débil (0,030), muy por debajo de los modelos. No es una fuga relevante, pero tampoco es exactamente cero.
+
+### Vista plegada
+
+Notebook: [10_vista_plegada](notebooks/10_vista_plegada.ipynb). Código: [src/folding.py](src/folding.py) y [src/models_mlp.py](src/models_mlp.py).
+
+Inspirados en Shallue y Vanderburg (2018), [[#^plegado|plegamos]] cada curva en el período del BLS (todas las caídas apiladas): una vista global de 201 valores y una local de 61. Se usaron como entrada de un Random Forest y de una [[#^feedforward|red feedforward]]. En los datos originales **ninguna variante superó** al Random Forest con 18 features (0,39): Random Forest sobre las vistas 0,21; red 0,11; 18 features + vistas 0,32.
+
+**Por qué:** si el BLS se equivoca de período, la vista plegada también; lo que distingue ya está en las 6 features del BLS; y con 262 entradas y solo 37 planetas el modelo cae en [[#^sobreajuste|sobreajuste]]. Shallue y Vanderburg plegaban candidatos con el período ya bien detectado y tenían miles de ejemplos. **No se repitió en los datos limpios:** con un punto cada 6 horas, la vista local quedaría casi vacía.
+
+### Grad-CAM de la CNN final
+
+El [[#^interpretabilidad|Grad-CAM]] es un mapa de qué zonas de la curva empujan la predicción hacia "planeta". **No se concentra en los tránsitos** del BLS (×1,0 en planetas, igual que en estrellas sin planeta). Es una lectura cualitativa: con un punto cada 6 horas el mapa tiene una resolución de unos 2 días, y la prueba tiene solo 5 planetas. En los datos originales pasaba lo mismo: en los planetas de señal débil la red miraba tramos ruidosos, y en los de tránsitos profundos marcaba algunas caídas.
+
+---
+
+## Anexo A. Cómo se llegó aquí, paso a paso
+
+El orden de arriba es el de la presentación. El trabajo se hizo en este otro orden; cada paso es un commit en GitHub con el mensaje "Paso N: ...".
+
+| Paso | Fecha | Qué se hizo | Dónde se explica |
+|---|---|---|---|
+| 1–2 | oct | Repositorio en GitHub y entorno de Python | Anexo C |
+| 3–4 | oct | Carga, exploración y preprocesamiento | Diapositivas 4 y 7 |
+| 5 | oct | Protocolo de evaluación | Diapositivas 5 y 12 |
+| 6–7 | oct | 18 features, Random Forest y XGBoost | Diapositivas 8 a 10 |
+| 8 | oct | CNN inicial e informe de avance | Diapositivas 11 y 22 |
+| 9 | 17 nov | Augmentation en la CNN y umbral elegido en la validación | Diapositivas 11 y 12 |
+| 10–11 | 17 nov | Ablación | Diapositiva 19 |
+| 12 | 17 nov | Interpretabilidad y **primera fuga** | Diapositivas 13 y 20 |
+| 13 | 17 nov | Modelos del ramo y pruebas estadísticas | Diapositiva 12 y respaldo |
+| 14 | 17 nov | Vista plegada (resultado negativo) | Respaldo |
+| 15 | 2 dic | Features de consistencia, arquitecturas, CNN híbrida y ajuste anidado | Diapositivas 11 y 19 |
+| 16 | 2 dic | **Segunda fuga** y datos limpios | Diapositivas 14 y 15 |
+| 17 | 2 dic | Búsqueda del período con repetición exigida y CNN invariante | Diapositivas 10 y 16 |
+| 18 | 3 dic | CNN final, ensamble y evaluación única en la prueba | Diapositivas 17 y 18 |
+| — | 3 dic | Revisión del repositorio: sesgo de selección y sesgo por campaña | Diapositiva 17 y respaldo |
+| 19 | 3 dic | Interpretabilidad con el modelo final | Diapositivas 20 y 21 |
+| 20 | 3 dic | Notebooks 07 y 11 y figuras de los datos limpios | Diapositivas 17 y 19 |
+| 21 | 3 dic | Informe final | Diapositiva 22 |
+| 22 | 3 dic | README | Anexo C |
+| 23 | 4 dic | Presentación y guion | Este documento |
+| 24 | 4 dic | Este documento en GitHub | — |
+
+---
+
+## Anexo B. Mapa del proyecto
 
 Todo el trabajo está en una carpeta con esta organización. Separar en carpetas es más ordenado, y la rúbrica del curso evalúa esa organización.
 
@@ -144,310 +560,16 @@ proyecto/
 
 ---
 
-## 5. El trabajo, paso a paso
+## Anexo C. Cómo ejecutar el proyecto
 
-Los pasos 1 a 8 son de octubre (informe de avance). Los pasos 9 a 14 son de noviembre. Los pasos 15 a 22 son de diciembre, después de descubrir la segunda fuga.
-
-### Paso 1 · Preparar el repositorio (Git y GitHub)
-
-[[#^git|Git]] es un programa que guarda el historial de todo lo que se hace, y [[#^github|GitHub]] es la página donde ese historial se sube y se comparte. La carpeta del proyecto junto con su historial se llama [[#^repositorio|repositorio]].
-
-- Se creó la estructura de carpetas de la sección 4 y el [README.md](README.md).
-- Se creó el archivo [.gitignore](.gitignore), que le dice a Git qué **no** subir (los CSV de datos, el entorno virtual y archivos temporales).
-- Todo está en https://github.com/n0eli4/inf396-exoplanetas. Cada paso terminado es un [[#^commit|commit]] que se sube con un [[#^push|push]].
-
-### Paso 2 · Preparar el entorno de Python
+**Las herramientas.** [[#^git|Git]] es un programa que guarda el historial de todo lo que se hace, y [[#^github|GitHub]] es la página donde ese historial se sube y se comparte. La carpeta del proyecto junto con su historial se llama [[#^repositorio|repositorio]]; está en https://github.com/n0eli4/inf396-exoplanetas. Cada paso terminado es un [[#^commit|commit]] que se sube con un [[#^push|push]]. El archivo [.gitignore](.gitignore) le dice a Git qué **no** subir (los CSV de datos, el entorno virtual y archivos temporales).
 
 Un [[#^entorno-virtual|entorno virtual]] es una carpeta (`.venv`) con una copia aislada de Python y solo las librerías de este proyecto. Las librerías están en [requirements.txt](requirements.txt), **con la versión exacta** con que se calcularon los resultados, porque con otras versiones los números cambian un poco:
 - `numpy`, `pandas`, `scipy`: manejar números y tablas.
 - `scikit-learn`: modelos clásicos y métricas. `xgboost`: el modelo XGBoost.
-- `astropy`: contiene el algoritmo BLS (paso 6).
+- `astropy`: contiene el algoritmo BLS.
 - `torch` (PyTorch): la red neuronal.
 - `matplotlib`, `jupyter`: gráficos y notebooks.
-
-### Paso 3 · Cargar y explorar los datos
-
-Código: [src/data.py](src/data.py). Notebook: [01_exploracion](notebooks/01_exploracion.ipynb).
-
-1. **Desbalance fuerte:** 0,73% de las estrellas tiene planeta ([gráfico](results/01_desbalance.png)).
-2. **No faltan datos** (no hay celdas vacías).
-3. **Las escalas son muy distintas entre estrellas.** La [[#^desviacion-estandar|desviación estándar]] de la curva va de 1,7 a más de 1.000.000 ([gráfico](results/01_escalas.png)): es como comparar una persona que mide 1,7 m con otra que mide 1.000 km. Hay que ponerlas en una misma escala.
-4. **Las curvas crudas no dejan ver los tránsitos:** tienen subidas y bajadas lentas que tapan las pequeñas caídas ([gráfico](results/01_curvas_ejemplo.png)).
-
-### Paso 4 · Preprocesamiento (limpiar las curvas)
-
-Código: [src/preprocessing.py](src/preprocessing.py). Notebook: [02_preprocesamiento](notebooks/02_preprocesamiento.ipynb). Son tres cosas en orden:
-
-1. **Quitar la tendencia (*detrending*).** Estimamos la subida y bajada lenta de la estrella y se la restamos. Para estimarla usamos un [[#^filtro-mediana|filtro de mediana]]: en cada instante miramos una [[#^ventana|ventana]] de 101 mediciones vecinas (unas 50 horas) y tomamos su [[#^mediana|mediana]].
-   - Ventana muy **chica** → el filtro "sigue" a la caída del tránsito y la borra.
-   - Ventana muy **grande** → no alcanza a seguir la tendencia.
-   - Probamos 25, 101, 301 y 701 ([gráfico](results/02_ventanas.png)) y elegimos 101.
-2. **Recortar picos hacia arriba.** Un tránsito solo **baja** el brillo, nunca lo sube. Los picos grandes hacia arriba son ruido, y los recortamos a 4 [[#^sigma|sigmas]]. Las caídas no se tocan.
-3. **Normalizar.** A cada curva le restamos su mediana y la dividimos por su dispersión (medida con el [[#^mad|MAD]], que resiste valores extremos). Así todas quedan en la misma escala:
-   $$z_i = \frac{x_i - \text{mediana}(x)}{1{,}4826 \cdot \text{MAD}(x)}$$
-   En palabras: $z_i$ dice **a cuántas desviaciones de lo normal** está el punto $i$. Un $z = -3$ es una caída de 3 desviaciones. El 1,4826 es solo un factor de ajuste que hace que el MAD valga lo mismo que la [[#^desviacion-estandar|desviación estándar]] cuando los datos tienen la forma de campana de la distribución normal.
-
-En los datos limpios (paso 16) los mismos tres pasos se aplican sobre puntos cada 6 horas, así que la ventana pasa a ser de 9 puntos (unas 54 horas, casi lo mismo que antes).
-
-**Un error que encontramos y corregimos.** En 4 estrellas sin planeta, más de la mitad de los puntos quedaban exactamente en 0 tras quitar la tendencia. Su MAD era 0, y dividir por casi cero hacía explotar los números (hasta −1,3 × 10¹⁶). En esos casos usamos la desviación estándar común.
-
-### Paso 5 · Cómo medir qué tan bueno es un modelo
-
-**Este paso es lo que hace seria la comparación.** Código: [src/evaluation.py](src/evaluation.py). Notebook: [03_evaluacion](notebooks/03_evaluacion.ipynb).
-
-1. **Separar entrenamiento y prueba.** Un modelo se evalúa con estrellas que **no vio** al entrenar; si no, estaría "recitando de memoria".
-2. **El test oficial tiene solo 5 planetas:** si un modelo acierta uno más o uno menos, el resultado cambia un 20%. Por eso **el test solo confirma al final; nunca se usa para decidir**.
-3. **[[#^validacion-cruzada|Validación cruzada]].** Partimos el entrenamiento en 5 partes ([[#^fold|folds]]). Entrenamos con 4 y evaluamos con la 5ª, rotando. Se repite 5 veces con particiones distintas: **5 × 5 = 25 evaluaciones** por modelo. Todos los modelos usan **exactamente la misma partición**, para poder compararlos fold a fold.
-4. **Las métricas** (aquí está por qué no usamos accuracy):
-   - [[#^recall|Recall]]: de los planetas reales, ¿cuántos detecté? $\;R = \frac{VP}{VP + FN}$
-   - [[#^precision|Precisión]]: de las estrellas que marqué como "planeta", ¿cuántas lo eran? $\;P = \frac{VP}{VP + FP}$
-   - Aquí VP son los planetas detectados (verdaderos positivos), FP las falsas alarmas y FN los planetas que se escaparon.
-   - [[#^f1|F1]]: un resumen de los dos anteriores, $F1 = \frac{2 \cdot P \cdot R}{P + R}$. Solo es alto si los dos lo son.
-   - **[[#^pr-auc|PR-AUC]]: nuestra métrica principal.** Mide qué tan bien el modelo **ordena** a los planetas por encima de las demás estrellas, sin depender del [[#^umbral|umbral]]. Se ordenan las estrellas de la más a la menos sospechosa y se baja el umbral de a una:
-     $$\text{PR-AUC} = \sum_k (R_k - R_{k-1}) \, P_k$$
-     En palabras: cada vez que aparece un planeta nuevo en la lista (el recall sube), se anota la precisión en ese punto, y se promedian. **Adivinar al azar da 0,007**, que es justo la proporción de planetas (37 de 5.087); el máximo es 1.
-5. **Incertidumbre.** En el test calculamos un [[#^intervalo-confianza|intervalo de confianza]] con [[#^bootstrap|bootstrap]]: un rango donde probablemente está el valor verdadero. Un intervalo ancho dice "este resultado es incierto".
-
-### Paso 6 · Resumir cada curva en números (features físicas)
-
-Una [[#^feature|feature]] es un número que describe algo de la estrella. En vez de darle al modelo los 3.197 valores de brillo, le damos **18 números**. Es como describir a una persona con "estatura, edad y peso" en vez de entregar su foto píxel por píxel. Código: [src/features.py](src/features.py) y [scripts/compute_features.py](scripts/compute_features.py). Notebook: [04_features](notebooks/04_features.ipynb).
-
-1. **Estadísticos (8):** la caída más profunda, los [[#^percentil|percentiles]] bajos, la [[#^asimetria|asimetría]], la [[#^curtosis|curtosis]] y cuántos puntos caen muy por debajo de lo normal. Las dos más intuitivas:
-   - Asimetría: $\gamma_1 = \frac{\text{promedio}[(z - \mu)^3]}{\sigma^3}$, con $\mu$ el promedio y $\sigma$ la desviación estándar. Al elevar al cubo, los puntos muy bajos pesan muchísimo, así que la cola de puntos bajos que deja un tránsito la vuelve **negativa**.
-   - $N_{-3}$: cuántos puntos tienen $z < -3$, o sea, cuántos están a más de 3 desviaciones bajo lo normal.
-2. **[[#^fft|FFT]] (4):** toda curva se puede escribir como una suma de ondas, $z(t) = \sum_f A_f \cos(2\pi f t + \varphi_f)$, donde $A_f$ dice cuánto pesa la onda de [[#^frecuencia|frecuencia]] $f$. Guardamos la frecuencia más fuerte, cuánto destaca sobre las demás y cuánta energía hay en ritmos lentos y rápidos. Sirve para reconocer estrellas que oscilan. Un tránsito es una caída angosta, no una onda, así que su pico queda difuso: ayuda poco.
-3. **[[#^bls|BLS]] (6), la más importante.** Busca una "caja": un tramo donde el brillo baja de golpe una profundidad $\delta$, se queda abajo un rato $d$ y vuelve a subir, **repetido cada $P$ días**. Para cada período mide qué tan clara es la caída con el [[#^snr|SNR]]:
-   $$\text{SNR} = \frac{\delta}{\text{error de } \delta}$$
-   donde $\delta$ es el brillo medio fuera de la caja menos el de dentro. El error baja cuantos más puntos caen dentro de la caja, así que una caída que se repite muchas veces da un SNR alto. El BLS prueba miles de períodos y se queda con el de mayor SNR. Si el período es correcto, al [[#^plegado|plegar]] la curva (cortarla en trozos del largo del período y apilarlos) las caídas quedan una sobre otra. Devuelve el período, la duración, la profundidad, el SNR, cuánto destaca ese SNR sobre el de los demás períodos y cuántos tránsitos caben en la curva.
-
-Más adelante (paso 17) se agregan 5 features de la búsqueda del período, y el total sube a **23**.
-
-**Advertencia:** en la estrella 28 (con planeta), el BLS se apoya **en una sola caída**. El BLS ayuda mucho, pero no siempre encuentra la repetición. Esto resultó ser el problema central (pasos 12 y 17).
-
-### Paso 7 · Modelos clásicos: Random Forest y XGBoost
-
-Código: [src/models_classic.py](src/models_classic.py). Notebook: [05_baseline](notebooks/05_baseline.ipynb).
-
-- Un [[#^arbol|árbol de decisión]] es una cadena de preguntas de sí/no sobre las features que termina en una predicción.
-- [[#^random-forest|Random Forest]]: cientos de árboles que **votan**.
-- [[#^xgboost|XGBoost]]: árboles en secuencia, donde cada uno corrige los errores de los anteriores.
-- Para el desbalance usamos [[#^ponderacion|ponderación de clases]]: equivocarse con una estrella con planeta "cuesta" unas 136 veces más.
-
-Con los datos originales, el BLS aportaba casi todo: estadísticos ≈ 0,04, FFT ≈ 0,14, BLS ≈ 0,33 y todas juntas ≈ 0,39 de PR-AUC. En los datos limpios (paso 16): estadísticos 0,04, FFT 0,03, BLS 0,16 y todas juntas 0,16. **El 0,14 de la FFT era la fuga**: sin ella, la FFT no aporta nada.
-
-### Paso 8 · La red neuronal convolucional (CNN 1D)
-
-Código: [src/models_cnn.py](src/models_cnn.py). Notebook: [06_cnn](notebooks/06_cnn.ipynb).
-
-Una [[#^red-neuronal|red neuronal]] es una cadena de operaciones simples con parámetros (pesos) que se ajustan al entrenar. Una [[#^cnn|CNN]] de una dimensión **desliza filtros** a lo largo de la curva: cada filtro aprende un patrón, por ejemplo "una caída brusca y breve". **Aquí no calculamos nosotros las features; la red mira la curva y aprende sola.**
-
-- Tres bloques de [[#^convolucion|convolución]] → [[#^batchnorm|BatchNorm]] → [[#^relu|ReLU]] → [[#^pooling|max pooling]], y al final un [[#^global-max-pooling|global max pooling]], que pregunta "¿algún filtro encontró su patrón en *cualquier* parte de la curva?".
-- Se entrena con [[#^perdida|pérdida]] ponderada, el [[#^optimizador|optimizador]] Adam y un número fijo de [[#^epoca|épocas]].
-
-Con los datos originales la CNN daba 0,27: menos que el RF, pero era la que más planetas detectaba.
-
-### Paso 9 · Mejoras a la CNN (17 de noviembre)
-
-- [[#^augmentation|Data augmentation]]: durante el entrenamiento, a cada curva se le aplica un desplazamiento circular, una inversión temporal o ruido, para que la red vea más variedad.
-- Otras opciones: peso de clase más suave, tasa de aprendizaje decreciente.
-- **Elegir el umbral en la validación cruzada.** Con el umbral 0,5 el RF detectaba solo 9% de los planetas. Ahora el umbral se elige con las predicciones de la CV y se aplica tal cual al test.
-
-**Algo raro:** la augmentation **empeoraba** la CNN (0,27 → 0,08). Eso no debería pasar, y terminó revelando la segunda fuga (paso 16).
-
-### Paso 10 y 11 · Ablación: probar una decisión a la vez
-
-Una [[#^ablacion|ablación]] cambia **una sola decisión** respecto de la base y mide el efecto, siempre con la misma partición. Código: [scripts/run_ablation.py](scripts/run_ablation.py). Resultados del limpio en `results/07_ablacion_limpio/`.
-
-Lo que se probó: quitar la tendencia o no, ventana 301, quitar el recorte, quitar la ponderación, suponer otra cadencia (15 o 60 minutos), limitar los períodos a 15 días.
-
-**Lo que más pesa es quitar la tendencia:** sin ella, XGBoost cae de 0,18 a 0,08 en los datos limpios (en los originales caía aún más). El supuesto de cadencia también importa. La ponderación de clases casi no cambia nada en los árboles.
-
-### Paso 12 · Interpretabilidad y la primera fuga
-
-Código: [src/interpretability.py](src/interpretability.py). Notebook: [08_interpretabilidad](notebooks/08_interpretabilidad.ipynb).
-
-- **[[#^interpretabilidad|Grad-CAM]]:** marca en qué parte de la curva se fijó la CNN. Resultado: **no se concentraba en los tránsitos** del BLS.
-- **Análisis de errores del RF:** los planetas que se le escapan tienen ~2 tránsitos y un período largo. El BLS no encuentra su repetición. **El cuello de botella es la búsqueda del período, no el clasificador.**
-- **Primera fuga:** las 5.615 estrellas sin planeta tienen la mediana del brillo crudo **exactamente en 0**, y casi todas las estrellas con planeta no. La regla "mediana ≠ 0 ⇒ planeta" supera a todos los modelos. **Nuestro preprocesamiento es inmune**, porque centra cada curva en su mediana. Pero las cifras publicadas sobre este dataset no son comparables.
-
-### Paso 13 · Modelos del ramo y pruebas estadísticas
-
-Notebook: [09_modelos_ramo](notebooks/09_modelos_ramo.ipynb).
-
-- Se compararon modelos vistos en el ramo: [[#^logistica|regresión logística]] (con [[#^regularizacion|lasso y ridge]]), [[#^lda|LDA]], [[#^knn|KNN]] y [[#^svm|SVM]]. **Un KNN simple empata con el Random Forest**: lo valioso son las features físicas, no el clasificador.
-- **Pruebas de hipótesis** para comparar modelos con un [[#^p-valor|p-valor]] en vez de "a ojo":
-  - [[#^t-test-corregido|t-test corregido]]: conservador, tiene en cuenta que los folds comparten datos. Primero se calcula, en cada fold $k$, la [[#^diferencia-pareada|diferencia pareada]] $\Delta_k = \text{PR-AUC}_{A,k} - \text{PR-AUC}_{B,k}$ entre los dos modelos. Como los dos usaron el mismo fold, lo fácil o difícil que sea ese fold se cancela en la resta. Después:
-    $$t = \frac{\text{promedio de } \Delta}{s \cdot \sqrt{1/25 + 1/4}}$$
-    donde $s$ es la desviación estándar de las 25 diferencias. Un t-test común usaría solo $1/25$. El $1/4$ extra (datos de validación sobre datos de entrenamiento: 1/5 contra 4/5) corrige que los 25 folds **no son independientes**, porque comparten datos de entrenamiento. Con él, el error crece unas 2,7 veces y el [[#^p-valor|p-valor]] deja de ser demasiado optimista.
-  - [[#^wilcoxon|Wilcoxon]]: más optimista.
-  - [[#^holm|Holm]]: corrige por haber hecho muchas comparaciones a la vez.
-- **Resultado:** con la prueba conservadora, **ninguna diferencia es significativa**. Con 37 planetas, el experimento no tiene fuerza para confirmar diferencias moderadas.
-
-### Paso 14 · Vista plegada (resultado negativo)
-
-Notebook: [10_vista_plegada](notebooks/10_vista_plegada.ipynb). Se plegó cada curva en el período del BLS (todas las caídas apiladas) y se usó como entrada de un RF y de una [[#^feedforward|red feedforward]]. **Fue peor** que las 18 features: si el BLS se equivoca de período, la vista plegada también, y con cientos de entradas y solo 37 planetas el modelo cae en [[#^sobreajuste|sobreajuste]]. Se reporta igual, porque los resultados negativos también son resultados.
-
-### Paso 15 · Más intentos de mejora (2 de diciembre)
-
-- **Features de consistencia (7):** ¿las caídas pares e impares tienen la misma profundidad? ¿hay un segundo eclipse? ¿todo depende de una sola caída? Sirven para descartar estrellas dobles. **No aportaron.**
-- **Grilla de períodos más fina:** casi nada.
-- **Arquitecturas de CNN** (más profunda, filtros más anchos) y una **CNN híbrida**, que recibe la curva y además las features.
-- **Ajuste de [[#^hiperparametro|hiperparámetros]]** con [[#^validacion-anidada|validación anidada]]: **empeoró**. Con ~10 planetas por fold interno, elegir hiperparámetros es elegir ruido. Se descartó.
-
-### Paso 16 · La segunda fuga y los datos limpios (2 de diciembre)
-
-**El descubrimiento.** ¿Por qué la augmentation empeoraba la CNN (paso 9)? Probamos correr la curva de validación **un solo punto**: la CNN caía al azar. Una red que detecta tránsitos no debería cambiar por eso.
-
-**La causa:** las estrellas con planeta (las que vienen de otras campañas) están armadas en **bloques de 12 puntos (6 horas)**. Entre bloques hay un salto, y el primer valor de cada bloque es una copia del anterior. Además, los bloques empiezan siempre en la misma posición (36 de 37 planetas de entrenamiento y 5 de 5 del test). Las estrellas sin planeta no tienen ese patrón. La CNN aprendió a reconocer **el patrón de los bloques, no los planetas**. El RF también lo aprovechaba un poco, por la FFT.
-
-**Cuánto delataba:** contar los valores repetidos, por sí solo, separaba las clases casi perfecto (0,96 en entrenamiento y 1,0 en test).
-
-**La corrección (datos "limpios"):** **[[#^promedio-bloques|promediar cada bloque]] de 12 puntos**, alineado con los bloques del artefacto, **igual para todas las estrellas**:
-$$y_j = \frac{1}{12} \sum_{m=0}^{11} x_{8 + 12j + m}, \qquad j = 0, \dots, 264$$
-En palabras: el punto nuevo $y_j$ es el promedio de las 12 mediciones del bloque $j$. Se parte en la medición 8 porque ahí empiezan los bloques del artefacto. Quedan 265 puntos por curva, uno cada 6 horas. Código: [src/pipelines.py](src/pipelines.py) y `bin_blocks` en [src/preprocessing.py](src/preprocessing.py).
-
-**Por qué funciona (tres razones):**
-1. **La copia se diluye.** El valor repetido pasa a ser 1 de los 12 términos de un promedio, así que dos puntos seguidos ya nunca son iguales.
-2. **Ninguna posición es especial.** Antes los saltos caían siempre en las mismas posiciones (las que dejan resto 8 al dividir por 12). Ahora cada par de puntos seguidos cruza una unión entre bloques, así que todos son iguales.
-3. **El pico de 4 ciclos por día desaparece.** Con un punto cada $\Delta t = 6$ horas, la frecuencia más alta que se puede ver es $\frac{1}{2\Delta t} = 2$ ciclos por día (el límite de [[#^nyquist|Nyquist]]). El pico de la FFT en 4 ciclos por día, que delataba a 8 planetas, ya no puede aparecer.
-
-**Verificación:** todos los detectores de fuga vuelven al azar. El de valores repetidos baja de 0,96 a 0,007, y el de posición, de 1,0 a 0,01 ([scripts/check_leaks.py](scripts/check_leaks.py), `results/07_fugas.csv`). Antes se probó solo reemplazar los valores repetidos, y **no bastó**: el detector de posición siguió en 0,97, por los saltos.
-
-**El costo es menos resolución.** Un tránsito que dura $D$ horas, con $D < 6$, queda como mucho con una profundidad $\delta \cdot D/6$ dentro del promedio: uno de 1 hora se ve 6 veces menos profundo.
-
-**Consecuencia: todos los números bajan a menos de la mitad.** El 0,39 del informe de avance estaba inflado. Rehicimos todo sobre los datos limpios; los originales se conservan para mostrar cuánto inflaba la fuga.
-
-### Paso 17 · Búsqueda del período y CNN invariante (2 de diciembre)
-
-**Búsqueda del período con repetición exigida.** Como el problema era que el BLS elegía períodos largos apoyados en 2 caídas, agregamos 5 features: el mejor período **que se repita al menos 3 o 4 veces** en la curva, y qué tan destacado es frente a su mejor rival. **El RF sube de 0,161 a 0,217.**
-
-**CNN que no depende de la grilla.** En los datos limpios, la CNN sin augmentation daba 0,349, un número sospechosamente alto. Al correr la curva un bloque bajaba a 0,12. Era otro artefacto: dependía de cómo calzaba la curva con la "grilla" interna de la red (el [[#^pooling|pooling]]). **No se puede elegir "la alineación que mejor resulta"**, porque eso sería elegir el artefacto. La solución fue hacer la red **invariante**:
-- **Suavizar antes de reducir** ([[#^blurpool|BlurPool]]): correr la curva cambia la salida de forma gradual, no de golpe.
-- **Promediar la predicción sobre los 8 desplazamientos posibles** ([[#^tta|TTA]]): así el resultado no depende de la alineación, por construcción.
-
-La **CNN final** es híbrida e invariante: recibe la curva y las 23 features, con augmentation.
-
-### Paso 18 · CNN final, ensamble y test (3 de diciembre)
-
-1. **CV 5×5 de la CNN final: 0,238.** En los 5 primeros folds parecía muy superior al RF, pero en los 25 folds la ventaja se reduce a +0,02 y no es significativa.
-2. **[[#^ensamble|Ensamble]] CNN + RF: 0,259, el más alto.** Cada modelo ordena las estrellas de la más a la menos sospechosa ([[#^ranking|ranking]]), y se promedia la posición de cada estrella en los dos rankings. No aprende nada nuevo: combina dos formas distintas de mirar la misma estrella. Gana al RF en 20 de 25 folds.
-3. **Se eligió el ensamble como modelo principal ANTES de mirar el test.**
-4. **Evaluación única en el test** ([scripts/evaluate_test.py](scripts/evaluate_test.py), `results/12_test_limpio/`): ver la sección 6.
-
-### Revisión final del repositorio (3 de diciembre)
-
-Se revisó todo el código buscando errores de método. **No hay errores que cambien los resultados.** Hallazgos:
-- **[[#^sesgo-seleccion|Sesgo de selección]]:** la CNN final se eligió mirando los 5 primeros folds. En los otros 20 folds, la CNN y el RF **empatan** (0,235 y 0,232); el ensamble sigue arriba (0,273). Esto respalda haber elegido el ensamble.
-- **Sesgo por campaña:** un modelo que mira solo la parte de arriba de la curva (donde no hay tránsitos) queda casi en el azar (0,030 en CV y 0,010 en test). No queda una fuga relevante.
-- Se arregló la interpretabilidad para que funcione con la CNN híbrida y se fijaron las versiones de las librerías.
-
-### Paso 19 · Interpretabilidad con el modelo final (3 de diciembre)
-
-Código: [scripts/interpret_cnn.py](scripts/interpret_cnn.py). Notebook: [12_interpretabilidad_limpio](notebooks/12_interpretabilidad_limpio.ipynb).
-
-- **[[#^permutacion|Importancia por permutación]] en la CNN híbrida:** si se desordenan las 23 features, su PR-AUC cae de 0,250 a 0,047 (casi el azar); si se desordena la curva, cae a 0,151. La red se apoya **sobre todo en las features**, pero la curva aporta algo distinto: gracias a ella encuentra un planeta de la prueba que el RF deja en el puesto 63. **Por eso el ensamble mejora al RF.**
-- **En el RF**, lo que más importa son dos features del BLS (`blsm_second_ratio` y `bls_power_ratio`). La que era la primera en los datos originales (la frecuencia del pico de la FFT) ahora no importa nada: **confirma que su importancia venía de la fuga**.
-- **[[#^interpretabilidad|Grad-CAM]]:** igual que antes, la red no se concentra en los tránsitos.
-- **Errores:** fuera de fold, el ensamble detecta 10 de 37 planetas. Los que se escapan tienen features iguales a las de una estrella sin planeta: el BLS no encuentra su período. **El cuello de botella sigue siendo la búsqueda del período.**
-- **El planeta de la prueba que nadie encuentra:** tiene caídas de solo 1 o 2 mediciones (menos de 1 hora). El promedio de 6 horas las diluye unas 12 veces. **Es un costo de la corrección de la fuga**, y se reporta como limitación.
-
-### Paso 20 · Notebooks y figuras de los datos limpios (3 de diciembre)
-
-- [07_ablacion](notebooks/07_ablacion.ipynb) muestra ahora **las dos ablaciones lado a lado** (original y limpia) y una tabla de qué conclusiones sobreviven a la fuga. Sobreviven: quitar la tendencia es la decisión que más pesa, el peso de clase casi no importa y la cadencia sí importa (ahora 30 minutos es la mejor). No sobreviven las conclusiones sobre la CNN original, que aprovechaba la fuga.
-- [11_mejoras_limpio](notebooks/11_mejoras_limpio.ipynb) (nuevo) cuenta las mejoras, la elección de la CNN final, el ensamble, la estimación sin los folds de selección y la prueba.
-- Figuras nuevas para el informe y la presentación: la fuga de los bloques (`results/12_fuga_bloques.png`), la ablación limpia, la invariancia a la grilla y la comparación final.
-- **La vista plegada (paso 14) no se repitió** en los datos limpios: depende del período del BLS, que es justo lo que falla, y ya empeoraba en los datos originales. Se justifica en el notebook 10 y en el informe.
-
-### Paso 21 · Informe final (3 de diciembre)
-
-[report/final/informe_final.pdf](report/final/informe_final.pdf), 17 páginas, reescrito sobre los datos limpios: las dos fugas, la invariancia, todos los resultados con los originales como contraste, el sesgo de selección, la prueba única, la interpretabilidad y el planeta perdido. Incluye una tabla **"Por qué cambian los números"** respecto del informe de avance, porque la rúbrica descuenta 20 puntos si el informe final no es consistente con el de avance.
-
-### Paso 22 · README (3 de diciembre)
-
-El [README.md](README.md) quedó al día: las dos fugas, las dos versiones de los datos, los comandos para reproducir todo con los datos limpios y la tabla de resultados.
-
-### La presentación (4 de diciembre, en curso)
-
-Está hecha en Claude Slides (https://claude.ai/artifact/J5K5dL6UCXsh5JCfkA1qFD): **24 diapositivas** más 4 de respaldo para las preguntas. Usa títulos técnicos con definiciones y analogías, y las fórmulas de este documento, pocas y explicadas en palabras. El guion, con lo que se dice en cada diapositiva, cuánto dura y quién la presenta (Noelia de la 1 a la 12, Matías de la 13 a la 24), está en Claude Docs (https://claude.ai/artifact/VZDy88Kyit2mGQBXmDgdqi). Hoy dura unos 16 minutos, así que al ensayar hay que recortar cerca de un minuto.
-
----
-
-## 6. Resultados explicados
-
-### 6.1 Validación cruzada: datos originales contra limpios
-
-PR-AUC en validación cruzada 5 × 5 (el azar da 0,007). La columna "original" tiene la fuga; **la que vale es la limpia**.
-
-| Modelo | Original (con fuga) | **Limpio** |
-|---|---|---|
-| **Ensamble CNN final + RF (principal)** | — | **0,259** |
-| CNN final (híbrida e invariante) | — | 0,238 |
-| RF + búsqueda del período (23 features) | — | 0,217 |
-| XGBoost + búsqueda del período (23) | — | 0,185 |
-| XGBoost (18 features) | 0,377 | 0,181 |
-| KNN | 0,378 | 0,170 |
-| Random Forest (18 features) | 0,394 | 0,161 |
-| LDA | 0,196 | 0,144 |
-| Regresión logística L2 | 0,287 | 0,104 |
-| SVM | 0,140 | 0,052 |
-
-### 6.2 El test (evaluación única, 5 planetas entre 570 estrellas)
-
-| Modelo | PR-AUC [intervalo 95%] | Planetas detectados | Precisión | Puesto de los 5 planetas |
-|---|---|---|---|---|
-| **Ensamble (principal)** | **0,386 [0,06; 0,83]** | 2 de 5 | 0,40 | 1, 3, 22, 38, 211 |
-| CNN final | 0,565 [0,14; 1,0] | 3 de 5 | 0,50 | 1, 2, 4, 76, 239 |
-| XGBoost | 0,435 [0,04; 0,82] | 2 de 5 | 0,29 | 1, 2, 47, 48, 167 |
-| Random Forest | 0,370 [0,04; 0,83] | 2 de 5 | 0,50 | 1, 3, 30, 63, 231 |
-
-**Cómo leerlo:** con 5 planetas, los intervalos van de casi 0 a casi 1 en todos. **El test no permite decir qué modelo es mejor.** Que la CNN haya salido más alta no justifica cambiar la elección: sería elegir mirando el test. Todos encuentran 2 planetas en los 3 primeros puestos (los de señal fuerte), y hay un planeta que **ningún** modelo ve.
-
-### 6.3 Las conclusiones firmes
-1. Todos los modelos reales superan holgadamente al azar (el principal, unas 37 veces).
-2. **El dataset tiene dos fugas.** Sin corregirlas, los resultados se inflan a más del doble.
-3. Las features del BLS aportan casi todo. Sin la fuga, los estadísticos genéricos y la FFT quedan apenas sobre el azar (0,04 y 0,03).
-4. **El cuello de botella es encontrar el período**, no el clasificador: exigir que el tránsito se repita es lo que más mejoró.
-5. La accuracy no sirve en este problema.
-
-### 6.4 Lo que NO podemos afirmar
-- Que la CNN sea mejor que el RF, ni al revés: en los folds que no se usaron para elegir, empatan.
-- Que el ensamble sea "el mejor demostrado": tiene la media más alta y gana en la mayoría de los folds, pero con la prueba conservadora no es significativo.
-- Qué modelo es mejor en el test: tiene solo 5 planetas.
-
----
-
-## 7. ¿Son buenos los resultados?
-
-**Lo que está bien controlado:**
-- No hay fuga entre folds: la limpieza y las features se calculan estrella por estrella, y lo que se ajusta con los datos se ajusta solo dentro de cada fold.
-- Las dos fugas del dataset están corregidas y verificadas con detectores.
-- Todos los modelos usan la misma partición y se comparan fold a fold.
-- El umbral se eligió en la CV, y **el test se tocó una sola vez**, con el modelo ya elegido.
-- Reportamos todo lo probado, también lo que no funcionó.
-
-**Posiblemente optimistas:**
-- La CNN final y las features de la búsqueda del período se eligieron mirando la misma validación cruzada. Por eso conviene la estimación sin los folds de selección (la CNN baja a 0,235).
-- Queda una señal mínima de "campaña" (0,030 contra 0,007 del azar), muy por debajo de los modelos.
-
-**Posiblemente pesimistas:**
-- Al promediar en bloques de 6 horas se pierde resolución: los planetas con tránsitos muy cortos o períodos muy cortos quedan casi invisibles. Es lo que le pasa al planeta de la prueba que ningún modelo encuentra (paso 19).
-- No se ajustaron hiperparámetros (se probó y empeoró, por los pocos planetas).
-
-**¿Es "alto" un PR-AUC de 0,26?** Es unas 37 veces mejor que el azar, pero lejos de un detector perfecto: se escapan unos 3 de cada 4 planetas con el umbral elegido. Con 66 días de curva, la mayoría de los planetas tiene 2 o 3 tránsitos débiles, y las estrellas dobles compiten con ellos. **El mensaje del proyecto:** con una evaluación honesta, el problema es mucho más difícil de lo que sugieren los "99% de accuracy" publicados.
-
----
-
-## 8. Qué falta por hacer
-
-El detalle con tiempos está en [pendientes.md](pendientes.md). En resumen (unas 2 horas de trabajo):
-
-1. **Presentación:** revisar las diapositivas y el guion, confirmar el reparto entre Noelia y Matías y **ensayar**. Hay que bajar de 16 a 15 minutos como máximo (por ejemplo, saltándose la diapositiva de contenido).
-2. **Informe final:** una relectura de Noelia.
-3. **Opcional:** un experimento de inyección y recuperación. Se insertan tránsitos falsos, de período y profundidad conocidos, en estrellas sin planeta, y se mide cuántas veces el BLS recupera el período. Diría cuánto mejoraría el modelo si se arreglara la búsqueda del período. Hoy está como trabajo futuro en el informe.
-
----
-
-## 9. Cómo ejecutar el proyecto
 
 Necesitas tener instalado Python (3.10 o superior; los resultados se calcularon con 3.13) y Git.
 
@@ -483,6 +605,16 @@ python scripts/contrast_limpio.py                                    # pruebas e
 2. Trabajas.
 3. `git add <archivos>` y `git commit -m "mensaje"`: guarda tus cambios.
 4. `git pull` de nuevo y `git push`: los sube.
+
+---
+
+## Anexo D. Qué falta
+
+El detalle con tiempos está en [pendientes.md](pendientes.md). En resumen (unas 2 horas de trabajo):
+
+1. **Presentación:** revisar las diapositivas y el guion, confirmar el reparto entre Noelia y Matías y **ensayar**. Hay que bajar de 16 a 15 minutos como máximo (por ejemplo, saltándose la diapositiva de contenido).
+2. **Informe final:** una relectura de Noelia.
+3. **Opcional:** el experimento de inyección y recuperación del trabajo futuro (diapositiva 23).
 
 ---
 
@@ -592,3 +724,4 @@ Cada término aparece con una explicación simple, más o menos en el orden en q
 - **Commit:** una "foto" del proyecto en un momento, con un mensaje y un autor. ^commit
 - **Push:** subir tus commits a GitHub. (**Pull** es lo contrario: bajar los commits del otro computador.) ^push
 - **Entorno virtual:** copia aislada de Python con solo las librerías de un proyecto. ^entorno-virtual
+
