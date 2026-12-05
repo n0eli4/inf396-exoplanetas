@@ -7,6 +7,7 @@ protocolo de evaluación robusto al desbalance de clases, estudio de ablación e
 **Autores:** Noelia Morales, Matías Lara (Ingeniería Civil Informática, UTFSM)
 
 **Informe final:** [`report/final/informe_final.pdf`](report/final/informe_final.pdf) ·
+**Presentación:** [`report/presentacion.pdf`](report/presentacion.pdf) ·
 **Informe de avance:** [`report/parcial/parcial_v1.pdf`](report/parcial/parcial_v1.pdf) ·
 **Estado del trabajo:** [`pendientes.md`](pendientes.md)
 
@@ -74,7 +75,7 @@ src/         código reutilizable (toda la lógica)
 scripts/     cálculos pesados, por línea de comandos y reanudables
 notebooks/   exploración, experimentos y conclusiones (se ejecutan en orden numérico; solo invocan src/)
 results/     tablas, figuras, features y predicciones fuera de fold, con el prefijo del notebook que las usa
-report/      informes en LaTeX (propuesta, parcial, final) con sus PDF
+report/      informes en LaTeX (propuesta, parcial, final) con sus PDF, y la presentación en PDF
 ```
 
 Módulos en `src/`:

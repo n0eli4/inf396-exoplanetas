@@ -213,6 +213,12 @@ README.
   de respaldo con pseudocódigo: `r_codigo_datos` y `r_codigo_cnn`) y **`explicacion.md` ampliado** con explicaciones desde cero
   (validación cruzada, FFT, CNN, pooling, grilla, BlurPool, TTA, ensamble), ejemplos con datos reales y "Para decirlo" por
   diapositiva. Matías también edita la presentación desde la página: leer siempre la versión viva antes de publicar.
+- 2026-12-05: **la presentación en PDF quedó en el repo** (`report/presentacion.pdf`, 30 páginas, enlazada en el README) para
+  los docentes. Se generó bajando las diapositivas (`project/slides/*.html` y `deck.css`), uniéndolas en una página e
+  imprimiéndola con Chrome sin interfaz (`--headless=new --print-to-pdf`, `@page` de 1920×1080 y animaciones apagadas); la
+  única imagen subida (Grad-CAM) se incrusta en base64. **Si cambia la presentación, volver a exportarlo.** Ojo con Git Bash:
+  convierte las rutas que empiezan con `/` (así quedó rota la imagen de `r_gradcam`, ya corregida en la página); usar
+  PowerShell o `MSYS_NO_PATHCONV=1` al escribir rutas `/_blob/…`.
 
 # Hallazgos importantes
 
