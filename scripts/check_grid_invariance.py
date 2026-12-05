@@ -1,6 +1,6 @@
 """¿La CNN del pipeline limpio depende de la alineación entre la curva y la grilla del pooling?
 
-Contexto (pendientes.md, notebook 07): en el limpio, la CNN sin augmentation da PR-AUC 0,349 en CV 5x1, pero si se
+Contexto (notebook 07): en el limpio, la CNN sin augmentation da PR-AUC 0,349 en CV 5x1, pero si se
 corre la validación 1 bloque su resultado se hunde. Un detector de tránsitos no debería cambiar: los tránsitos ocurren
 en instantes al azar respecto de la grilla de muestreo. Elegir la alineación que mejor resulta sería seleccionar un
 artefacto, así que aquí se mide qué queda cuando la red NO puede depender de la alineación:

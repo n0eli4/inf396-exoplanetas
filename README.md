@@ -8,8 +8,7 @@ protocolo de evaluación robusto al desbalance de clases, estudio de ablación e
 
 **Informe final:** [`report/final/informe_final.pdf`](report/final/informe_final.pdf) ·
 **Presentación:** [`report/presentacion.pdf`](report/presentacion.pdf) ·
-**Informe de avance:** [`report/parcial/parcial_v1.pdf`](report/parcial/parcial_v1.pdf) ·
-**Estado del trabajo:** [`pendientes.md`](pendientes.md)
+**Informe de avance:** [`report/parcial/parcial_v1.pdf`](report/parcial/parcial_v1.pdf)
 
 ## Descripción
 
